@@ -2,14 +2,21 @@ openapi: 3.1.0
 info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
-  version: 0.1.0
-  description: API specification
+  version: 1.0.0
+  description: Contract for Wedpho, the bilingual wedding photographer marketplace.
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
-    description: Health operations
+  - name: discovery
+  - name: account
+  - name: photographer
+  - name: booking
+  - name: photo delivery
+  - name: reviews
+  - name: print orders
+  - name: admin
 paths:
   /healthz:
     get:
@@ -24,7 +31,750 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /photographers:
+    get:
+      operationId: listPhotographers
+      tags: [discovery]
+      summary: Search approved photographers
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: style
+          schema: { type: string }
+        - in: query
+          name: service
+          schema: { type: string }
+        - in: query
+          name: eventDate
+          schema: { type: string, format: date }
+        - in: query
+          name: minPrice
+          schema: { type: number, minimum: 0 }
+        - in: query
+          name: maxPrice
+          schema: { type: number, minimum: 0 }
+        - in: query
+          name: minRating
+          schema: { type: number, minimum: 1, maximum: 5 }
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [recommended, rating, price-low, price-high]
+      responses:
+        "200":
+          description: Matching approved profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PhotographerCard" }
+  /auth/register:
+    post:
+      operationId: registerAccount
+      tags: [account]
+      summary: Register a couple or photographer account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterInput" }
+      responses:
+        "201":
+          description: Account created; verification email queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthMessage" }
+        "400": { $ref: "#/components/responses/Conflict" }
+  /auth/login:
+    post:
+      operationId: loginAccount
+      tags: [account]
+      summary: Sign in and establish a secure session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginInput" }
+      responses:
+        "200":
+          description: Signed-in account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "423": { description: Account is temporarily locked or email is unverified }
+  /auth/logout:
+    post:
+      operationId: logoutAccount
+      tags: [account]
+      summary: End the current session
+      responses:
+        "204": { description: Signed out }
+  /auth/verify-email:
+    post:
+      operationId: verifyAccountEmail
+      tags: [account]
+      summary: Confirm a registration email address
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailVerificationInput" }
+      responses:
+        "200":
+          description: Email verified
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthMessage" }
+  /auth/resend-verification:
+    post:
+      operationId: resendVerificationEmail
+      tags: [account]
+      summary: Resend an email verification link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailInput" }
+      responses:
+        "202":
+          description: Request accepted without disclosing account existence
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthMessage" }
+  /auth/forgot-password:
+    post:
+      operationId: requestPasswordReset
+      tags: [account]
+      summary: Request a password reset link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailInput" }
+      responses:
+        "202":
+          description: Request accepted without disclosing account existence
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthMessage" }
+  /auth/reset-password:
+    post:
+      operationId: resetAccountPassword
+      tags: [account]
+      summary: Reset a password with a verified token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordResetInput" }
+      responses:
+        "200":
+          description: Password changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthMessage" }
+  /photographers/{photographerId}:
+    get:
+      operationId: getPhotographer
+      tags: [discovery]
+      summary: View a photographer profile
+      parameters:
+        - $ref: "#/components/parameters/PhotographerId"
+      responses:
+        "200":
+          description: Public photographer profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PhotographerProfile" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /photographers/{photographerId}/availability:
+    get:
+      operationId: getPhotographerAvailability
+      tags: [discovery]
+      summary: View photographer availability
+      parameters:
+        - $ref: "#/components/parameters/PhotographerId"
+      responses:
+        "200":
+          description: Unavailable and confirmed dates
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AvailabilityDay" }
+  /photographers/{photographerId}/reviews:
+    get:
+      operationId: listPhotographerReviews
+      tags: [discovery, reviews]
+      summary: View verified-booking reviews
+      parameters:
+        - $ref: "#/components/parameters/PhotographerId"
+      responses:
+        "200":
+          description: Visible reviews
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Review" }
+  /account/me:
+    get:
+      operationId: getMyAccount
+      tags: [account]
+      summary: Get current account
+      responses:
+        "200":
+          description: Current account and consent
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      operationId: updateMyAccount
+      tags: [account]
+      summary: Update account and consent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountUpdate" }
+      responses:
+        "200":
+          description: Updated account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+    delete:
+      operationId: deleteMyAccount
+      tags: [account]
+      summary: Delete account and related personal data
+      responses:
+        "204": { description: Account deleted }
+  /dashboard:
+    get:
+      operationId: getDashboard
+      tags: [account]
+      summary: Get role-specific dashboard summary
+      responses:
+        "200":
+          description: Dashboard metrics and recent activity
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dashboard" }
+  /photographer/profile:
+    get:
+      operationId: getMyPhotographerProfile
+      tags: [photographer]
+      summary: Get photographer workspace profile
+      responses:
+        "200":
+          description: Photographer profile and approval state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PhotographerProfile" }
+    put:
+      operationId: updateMyPhotographerProfile
+      tags: [photographer]
+      summary: Submit or update photographer profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PhotographerProfileInput" }
+      responses:
+        "200":
+          description: Saved profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PhotographerProfile" }
+  /photographer/packages:
+    get:
+      operationId: listMyPackages
+      tags: [photographer]
+      summary: List photographer packages
+      responses:
+        "200":
+          description: Packages
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Package" }
+    post:
+      operationId: createMyPackage
+      tags: [photographer]
+      summary: Create package
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PackageInput" }
+      responses:
+        "201":
+          description: Created package
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Package" }
+  /photographer/packages/{packageId}:
+    patch:
+      operationId: updateMyPackage
+      tags: [photographer]
+      summary: Update package
+      parameters:
+        - $ref: "#/components/parameters/PackageId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PackageInput" }
+      responses:
+        "200":
+          description: Updated package
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Package" }
+    delete:
+      operationId: deleteMyPackage
+      tags: [photographer]
+      summary: Remove package
+      parameters:
+        - $ref: "#/components/parameters/PackageId"
+      responses:
+        "204": { description: Package removed }
+  /photographer/unavailable-dates:
+    get:
+      operationId: listMyUnavailableDates
+      tags: [photographer]
+      summary: List unavailable dates
+      responses:
+        "200":
+          description: Unavailable dates
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AvailabilityDay" }
+    post:
+      operationId: addUnavailableDate
+      tags: [photographer]
+      summary: Mark a date unavailable
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UnavailableDateInput" }
+      responses:
+        "201":
+          description: Date blocked
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AvailabilityDay" }
+  /photographer/unavailable-dates/{dateId}:
+    delete:
+      operationId: removeUnavailableDate
+      tags: [photographer]
+      summary: Remove unavailable date
+      parameters:
+        - $ref: "#/components/parameters/DateId"
+      responses:
+        "204": { description: Date reopened }
+  /bookings:
+    get:
+      operationId: listMyBookings
+      tags: [booking]
+      summary: List current user's bookings
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string }
+      responses:
+        "200":
+          description: Bookings for the signed-in user's role
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Booking" }
+    post:
+      operationId: createBooking
+      tags: [booking]
+      summary: Send a package or custom booking request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BookingInput" }
+      responses:
+        "201":
+          description: Pending booking request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Booking" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /bookings/{bookingId}:
+    get:
+      operationId: getBooking
+      tags: [booking]
+      summary: Get a booking the user may access
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      responses:
+        "200":
+          description: Booking details
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Booking" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      operationId: actOnBooking
+      tags: [booking]
+      summary: Apply an allowed booking lifecycle action
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BookingAction" }
+      responses:
+        "200":
+          description: Updated booking or explicit second-booking decision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Booking" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /bookings/{bookingId}/photos:
+    get:
+      operationId: listBookingPhotos
+      tags: [photo delivery]
+      summary: List photos for an authorized booking participant
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      responses:
+        "200":
+          description: Private photo metadata
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Photo" }
+  /bookings/{bookingId}/photos/upload-url:
+    post:
+      operationId: requestPhotoUpload
+      tags: [photo delivery]
+      summary: Request a private upload URL for a confirmed booking
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PhotoUploadInput" }
+      responses:
+        "200":
+          description: Short-lived upload URL and opaque storage key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PhotoUploadTicket" }
+  /bookings/{bookingId}/photos/complete:
+    post:
+      operationId: completePhotoUpload
+      tags: [photo delivery]
+      summary: Record a completed private upload
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PhotoUploadComplete" }
+      responses:
+        "201":
+          description: Photo registered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Photo" }
+  /photos/{photoId}/download-url:
+    post:
+      operationId: requestPhotoDownload
+      tags: [photo delivery]
+      summary: Request a private expiring download URL
+      parameters:
+        - $ref: "#/components/parameters/PhotoId"
+      responses:
+        "200":
+          description: Authorized short-lived URL
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DownloadTicket" }
+  /reviews:
+    post:
+      operationId: createReview
+      tags: [reviews]
+      summary: Review a completed booking once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewInput" }
+      responses:
+        "201":
+          description: Verified-booking review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Review" }
+  /reviews/{reviewId}/actions:
+    post:
+      operationId: actOnReview
+      tags: [reviews]
+      summary: Reply to or report a review
+      parameters:
+        - $ref: "#/components/parameters/ReviewId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewAction" }
+      responses:
+        "200":
+          description: Updated review or report confirmation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Review" }
+  /print-orders:
+    get:
+      operationId: listMyPrintOrders
+      tags: [print orders]
+      summary: List print orders for the current user
+      responses:
+        "200":
+          description: Print orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PrintOrder" }
+    post:
+      operationId: createPrintOrder
+      tags: [print orders]
+      summary: Create an order from delivered photos
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PrintOrderInput" }
+      responses:
+        "201":
+          description: Requested print order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrintOrder" }
+  /print-orders/{printOrderId}:
+    get:
+      operationId: getPrintOrder
+      tags: [print orders]
+      summary: View and track a print order
+      parameters:
+        - $ref: "#/components/parameters/PrintOrderId"
+      responses:
+        "200":
+          description: Print order and items
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrintOrder" }
+    patch:
+      operationId: updatePrintOrder
+      tags: [print orders]
+      summary: Update order status before delivery
+      parameters:
+        - $ref: "#/components/parameters/PrintOrderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PrintOrderUpdate" }
+      responses:
+        "200":
+          description: Updated print order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrintOrder" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /print-orders/{printOrderId}/export:
+    get:
+      operationId: exportPrintOrder
+      tags: [print orders]
+      summary: Download an organized print-shop package
+      parameters:
+        - $ref: "#/components/parameters/PrintOrderId"
+      responses:
+        "200":
+          description: Zip archive grouped by print size and order summary
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+  /admin/dashboard:
+    get:
+      operationId: getAdminDashboard
+      tags: [admin]
+      summary: Get administrative summary figures
+      responses:
+        "200":
+          description: Photographer and booking summaries
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminDashboard" }
+  /admin/photographer-registrations:
+    get:
+      operationId: listPhotographerRegistrations
+      tags: [admin]
+      summary: List pending photographer applications
+      responses:
+        "200":
+          description: Pending profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PhotographerProfile" }
+  /admin/photographer-registrations/{photographerId}/decision:
+    post:
+      operationId: decidePhotographerRegistration
+      tags: [admin]
+      summary: Approve or reject a photographer
+      parameters:
+        - $ref: "#/components/parameters/PhotographerId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PhotographerDecision" }
+      responses:
+        "200":
+          description: Decision recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PhotographerProfile" }
+  /admin/users/{userId}/block:
+    post:
+      operationId: blockUser
+      tags: [admin]
+      summary: Block a user with a recorded reason
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserBlockInput" }
+      responses:
+        "204": { description: User blocked }
+  /admin/users/{userId}/unblock:
+    post:
+      operationId: unblockUser
+      tags: [admin]
+      summary: Unblock a user
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "204": { description: User unblocked }
+  /admin/reported-reviews:
+    get:
+      operationId: listReportedReviews
+      tags: [admin]
+      summary: List reported reviews
+      responses:
+        "200":
+          description: Reported reviews awaiting moderation
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Review" }
+  /admin/reviews/{reviewId}/hide:
+    post:
+      operationId: hideReview
+      tags: [admin]
+      summary: Hide a reported review
+      parameters:
+        - $ref: "#/components/parameters/ReviewId"
+      responses:
+        "204": { description: Review hidden and action audited }
+  /admin/audit-log:
+    get:
+      operationId: listAuditLog
+      tags: [admin]
+      summary: View administrator actions
+      responses:
+        "200":
+          description: Recent administrative audit entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AuditEntry" }
 components:
+  parameters:
+    PhotographerId:
+      in: path
+      name: photographerId
+      required: true
+      schema: { type: integer }
+    PackageId:
+      in: path
+      name: packageId
+      required: true
+      schema: { type: integer }
+    DateId:
+      in: path
+      name: dateId
+      required: true
+      schema: { type: integer }
+    BookingId:
+      in: path
+      name: bookingId
+      required: true
+      schema: { type: integer }
+    PhotoId:
+      in: path
+      name: photoId
+      required: true
+      schema: { type: integer }
+    ReviewId:
+      in: path
+      name: reviewId
+      required: true
+      schema: { type: integer }
+    PrintOrderId:
+      in: path
+      name: printOrderId
+      required: true
+      schema: { type: integer }
+    UserId:
+      in: path
+      name: userId
+      required: true
+      schema: { type: integer }
+  responses:
+    Unauthorized:
+      description: Sign-in required
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+    Conflict:
+      description: Booking or order transition is not allowed
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
   schemas:
     HealthStatus:
       type: object
@@ -33,4 +783,378 @@ components:
           type: string
       required:
         - status
+    ApiError:
+      type: object
+      properties:
+        error: { type: string }
+        code: { type: string }
+      required: [error]
+    Account:
+      type: object
+      properties:
+        id: { type: integer }
+        clerkUserId: { type: string }
+        fullName: { type: string }
+        email: { type: string, format: email }
+        phone: { type: ["string", "null"] }
+        role: { type: string, enum: [Couple, Photographer, Admin] }
+        coupleNames: { type: ["string", "null"] }
+        consentGiven: { type: boolean }
+        shareWithThirdParties: { type: boolean }
+        isBlocked: { type: boolean }
+      required: [id, clerkUserId, fullName, email, role, consentGiven, shareWithThirdParties, isBlocked]
+    AccountUpdate:
+      type: object
+      properties:
+        fullName: { type: string, minLength: 1, maxLength: 120 }
+        phone: { type: ["string", "null"], maxLength: 32 }
+        coupleNames: { type: ["string", "null"], maxLength: 160 }
+        consentGiven: { type: boolean }
+        shareWithThirdParties: { type: boolean }
+    RegisterInput:
+      type: object
+      properties:
+        fullName: { type: string, minLength: 2, maxLength: 120 }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8, maxLength: 128 }
+        role: { type: string, enum: [Couple, Photographer] }
+        phone: { type: ["string", "null"], maxLength: 32 }
+        coupleNames: { type: ["string", "null"], maxLength: 160 }
+        consentGiven: { type: boolean, const: true }
+        shareWithThirdParties: { type: boolean }
+      required: [fullName, email, password, role, consentGiven, shareWithThirdParties]
+    LoginInput:
+      type: object
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8, maxLength: 128 }
+      required: [email, password]
+    EmailInput:
+      type: object
+      properties:
+        email: { type: string, format: email }
+      required: [email]
+    EmailVerificationInput:
+      type: object
+      properties:
+        userId: { type: string }
+        token: { type: string }
+      required: [userId, token]
+    PasswordResetInput:
+      type: object
+      properties:
+        email: { type: string, format: email }
+        token: { type: string }
+        newPassword: { type: string, minLength: 8, maxLength: 128 }
+      required: [email, token, newPassword]
+    AuthMessage:
+      type: object
+      properties:
+        message: { type: string }
+      required: [message]
+    PhotographerCard:
+      type: object
+      properties:
+        id: { type: integer }
+        studioName: { type: string }
+        bio: { type: string }
+        yearsExperience: { type: integer }
+        areasCovered: { type: array, items: { type: string } }
+        services: { type: array, items: { type: string } }
+        shootingStyles: { type: array, items: { type: string } }
+        averageRating: { type: number }
+        reviewCount: { type: integer }
+        responseHours: { type: ["number", "null"] }
+        startingPrice: { type: ["number", "null"] }
+        coverPhotoUrl: { type: ["string", "null"] }
+        verified: { type: boolean }
+      required: [id, studioName, bio, yearsExperience, areasCovered, services, shootingStyles, averageRating, reviewCount, verified]
+    PhotographerProfile:
+      allOf:
+        - $ref: "#/components/schemas/PhotographerCard"
+        - type: object
+          properties:
+            userId: { type: integer }
+            contactDetails: { type: ["string", "null"] }
+            approvalStatus: { type: string, enum: [Pending, Approved, Rejected] }
+            rejectionReason: { type: ["string", "null"] }
+            portfolioPhotos:
+              type: array
+              items: { $ref: "#/components/schemas/PortfolioPhoto" }
+            packages:
+              type: array
+              items: { $ref: "#/components/schemas/Package" }
+            printSizes:
+              type: array
+              items: { $ref: "#/components/schemas/PrintSize" }
+    PhotographerProfileInput:
+      type: object
+      properties:
+        studioName: { type: string, minLength: 2, maxLength: 120 }
+        bio: { type: string, maxLength: 3000 }
+        yearsExperience: { type: integer, minimum: 0, maximum: 80 }
+        areasCovered: { type: array, items: { type: string } }
+        services: { type: array, items: { type: string } }
+        shootingStyles: { type: array, items: { type: string } }
+        contactDetails: { type: string, maxLength: 300 }
+        existingWorkLinks: { type: array, items: { type: string, format: uri } }
+      required: [studioName, bio, yearsExperience, areasCovered, services, shootingStyles]
+    PortfolioPhoto:
+      type: object
+      properties:
+        id: { type: integer }
+        objectKey: { type: string }
+        previewUrl: { type: ["string", "null"] }
+        album: { type: string }
+        sortOrder: { type: integer }
+      required: [id, objectKey, album, sortOrder]
+    Package:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        description: { type: string }
+        inclusions: { type: array, items: { type: string } }
+        priceJod: { type: number, minimum: 0 }
+        priceType: { type: string, enum: [Fixed, Hourly] }
+      required: [id, name, description, inclusions, priceJod, priceType]
+    PackageInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 1000 }
+        inclusions: { type: array, items: { type: string } }
+        priceJod: { type: number, minimum: 0 }
+        priceType: { type: string, enum: [Fixed, Hourly] }
+      required: [name, description, inclusions, priceJod, priceType]
+    PrintSize:
+      type: object
+      properties:
+        id: { type: integer }
+        label: { type: string }
+      required: [id, label]
+    AvailabilityDay:
+      type: object
+      properties:
+        id: { type: integer }
+        date: { type: string, format: date }
+        available: { type: boolean }
+        reason: { type: ["string", "null"] }
+      required: [date, available]
+    UnavailableDateInput:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        reason: { type: ["string", "null"] }
+      required: [date]
+    Booking:
+      type: object
+      properties:
+        id: { type: integer }
+        coupleUserId: { type: integer }
+        photographerId: { type: integer }
+        photographerName: { type: string }
+        coupleNames: { type: string }
+        packageId: { type: ["integer", "null"] }
+        requestType: { type: string, enum: [Package, Custom] }
+        eventDate: { type: string, format: date }
+        locations: { type: array, items: { type: string } }
+        receptionIncluded: { type: boolean }
+        services: { type: array, items: { type: string } }
+        estimatedHours: { type: number }
+        notes: { type: ["string", "null"] }
+        requestTime: { type: string, format: date-time }
+        responseTime: { type: ["string", "null"], format: date-time }
+        reminderSent: { type: boolean }
+        secondBookingConfirmed: { type: boolean }
+        cancelReason: { type: ["string", "null"] }
+        status: { type: string, enum: [Pending, Quoted, Confirmed, Declined, Cancelled, Completed] }
+        quotePriceJod: { type: ["number", "null"] }
+        quoteConditions: { type: ["string", "null"] }
+        photosDelivered: { type: boolean }
+      required: [id, coupleUserId, photographerId, photographerName, coupleNames, requestType, eventDate, locations, receptionIncluded, services, estimatedHours, requestTime, reminderSent, secondBookingConfirmed, status, photosDelivered]
+    BookingInput:
+      type: object
+      properties:
+        photographerId: { type: integer }
+        packageId: { type: ["integer", "null"] }
+        requestType: { type: string, enum: [Package, Custom] }
+        eventDate: { type: string, format: date }
+        locations: { type: array, minItems: 1, items: { type: string } }
+        receptionIncluded: { type: boolean }
+        services: { type: array, minItems: 1, items: { type: string } }
+        estimatedHours: { type: number, minimum: 1, maximum: 24 }
+        notes: { type: ["string", "null"], maxLength: 2000 }
+      required: [photographerId, requestType, eventDate, locations, receptionIncluded, services, estimatedHours]
+    BookingAction:
+      type: object
+      properties:
+        action: { type: string, enum: [quote, accept-package, accept-quote, decline, withdraw, cancel, complete] }
+        quotePriceJod: { type: number, minimum: 0.01 }
+        quoteConditions: { type: string, maxLength: 2000 }
+        cancelReason: { type: string, minLength: 1, maxLength: 500 }
+        confirmSecondBooking: { type: boolean }
+        confirmCancellation: { type: boolean }
+      required: [action]
+    Photo:
+      type: object
+      properties:
+        id: { type: integer }
+        bookingId: { type: integer }
+        fileName: { type: string }
+        contentType: { type: string }
+        sizeBytes: { type: integer }
+        uploadedAt: { type: string, format: date-time }
+        downloadUrl: { type: ["string", "null"] }
+      required: [id, bookingId, fileName, contentType, sizeBytes, uploadedAt]
+    PhotoUploadInput:
+      type: object
+      properties:
+        fileName: { type: string, minLength: 1, maxLength: 255 }
+        contentType: { type: string }
+        sizeBytes: { type: integer, minimum: 1, maximum: 104857600 }
+      required: [fileName, contentType, sizeBytes]
+    PhotoUploadTicket:
+      type: object
+      properties:
+        uploadUrl: { type: string, format: uri }
+        objectKey: { type: string }
+        expiresAt: { type: string, format: date-time }
+      required: [uploadUrl, objectKey, expiresAt]
+    PhotoUploadComplete:
+      type: object
+      properties:
+        fileName: { type: string }
+        contentType: { type: string }
+        sizeBytes: { type: integer, minimum: 1 }
+        objectKey: { type: string }
+      required: [fileName, contentType, sizeBytes, objectKey]
+    DownloadTicket:
+      type: object
+      properties:
+        downloadUrl: { type: string, format: uri }
+        expiresAt: { type: string, format: date-time }
+      required: [downloadUrl, expiresAt]
+    Review:
+      type: object
+      properties:
+        id: { type: integer }
+        bookingId: { type: integer }
+        photographerId: { type: integer }
+        coupleName: { type: string }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string }
+        reviewDate: { type: string, format: date-time }
+        reply: { type: ["string", "null"] }
+        verifiedBooking: { type: boolean }
+        reported: { type: boolean }
+      required: [id, bookingId, photographerId, coupleName, rating, comment, reviewDate, verifiedBooking, reported]
+    ReviewInput:
+      type: object
+      properties:
+        bookingId: { type: integer }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string, minLength: 1, maxLength: 3000 }
+      required: [bookingId, rating, comment]
+    ReviewAction:
+      type: object
+      properties:
+        action: { type: string, enum: [reply, report] }
+        text: { type: string, maxLength: 2000 }
+      required: [action]
+    PrintOrder:
+      type: object
+      properties:
+        id: { type: integer }
+        bookingId: { type: integer }
+        status: { type: string, enum: [Requested, Accepted, "Sent to print", Ready, Delivered] }
+        orderDate: { type: string, format: date-time }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/PrintOrderItem" }
+      required: [id, bookingId, status, orderDate, items]
+    PrintOrderItem:
+      type: object
+      properties:
+        id: { type: integer }
+        photoId: { type: integer }
+        fileName: { type: string }
+        printSizeId: { type: integer }
+        printSizeLabel: { type: string }
+        quantity: { type: integer, minimum: 1 }
+      required: [id, photoId, fileName, printSizeId, printSizeLabel, quantity]
+    PrintOrderInput:
+      type: object
+      properties:
+        bookingId: { type: integer }
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            properties:
+              photoId: { type: integer }
+              printSizeId: { type: integer }
+              quantity: { type: integer, minimum: 1, maximum: 500 }
+            required: [photoId, printSizeId, quantity]
+      required: [bookingId, items]
+    PrintOrderUpdate:
+      type: object
+      properties:
+        status: { type: string, enum: [Accepted, "Sent to print", Ready, Delivered] }
+      required: [status]
+    Dashboard:
+      type: object
+      properties:
+        role: { type: string, enum: [Couple, Photographer, Admin] }
+        pendingBookings: { type: integer }
+        confirmedBookings: { type: integer }
+        completedBookings: { type: integer }
+        notifications:
+          type: array
+          items: { $ref: "#/components/schemas/Notification" }
+        bookings:
+          type: array
+          items: { $ref: "#/components/schemas/Booking" }
+      required: [role, pendingBookings, confirmedBookings, completedBookings, notifications, bookings]
+    Notification:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        message: { type: string }
+        createdAt: { type: string, format: date-time }
+        read: { type: boolean }
+      required: [id, title, message, createdAt, read]
+    AdminDashboard:
+      type: object
+      properties:
+        photographers: { type: integer }
+        pendingPhotographers: { type: integer }
+        requests: { type: integer }
+        confirmedBookings: { type: integer }
+        completedBookings: { type: integer }
+        reportedReviews: { type: integer }
+      required: [photographers, pendingPhotographers, requests, confirmedBookings, completedBookings, reportedReviews]
+    PhotographerDecision:
+      type: object
+      properties:
+        decision: { type: string, enum: [approve, reject] }
+        reason: { type: ["string", "null"], maxLength: 1000 }
+      required: [decision]
+    UserBlockInput:
+      type: object
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+        confirm: { type: boolean, const: true }
+      required: [reason, confirm]
+    AuditEntry:
+      type: object
+      properties:
+        id: { type: integer }
+        adminName: { type: string }
+        action: { type: string }
+        target: { type: string }
+        actionTime: { type: string, format: date-time }
+      required: [id, adminName, action, target, actionTime]
 

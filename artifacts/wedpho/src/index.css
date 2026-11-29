@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @plugin "@tailwindcss/typography";
@@ -78,71 +79,71 @@
   --elevate-1: rgba(0, 0, 0, 0.03);
   --elevate-2: rgba(0, 0, 0, 0.08);
 
-  --background: red; /*replace with H S L */
+  --background: 38 36% 96%;
 
-  --foreground: red; /*replace with H S L */
+  --foreground: 164 19% 17%;
 
-  --border: red; /*replace with H S L */
+  --border: 34 22% 85%;
 
-  --card: red; /*replace with H S L */
+  --card: 40 38% 99%;
 
-  --card-foreground: red; /*replace with H S L */
+  --card-foreground: 164 19% 17%;
 
-  --card-border: red; /*replace with H S L */
+  --card-border: 34 22% 86%;
 
-  --sidebar: red; /*replace with H S L */
+  --sidebar: 39 30% 93%;
 
-  --sidebar-foreground: red; /*replace with H S L */
+  --sidebar-foreground: 164 19% 17%;
 
-  --sidebar-border: red; /*replace with H S L */
+  --sidebar-border: 34 22% 84%;
 
-  --sidebar-primary: red; /*replace with H S L */
+  --sidebar-primary: 164 26% 25%;
 
-  --sidebar-primary-foreground: red; /*replace with H S L */
+  --sidebar-primary-foreground: 40 38% 97%;
 
-  --sidebar-accent: red; /*replace with H S L */
+  --sidebar-accent: 36 39% 88%;
 
-  --sidebar-accent-foreground: red; /*replace with H S L */
+  --sidebar-accent-foreground: 164 26% 25%;
 
-  --sidebar-ring: red; /*replace with H S L */
+  --sidebar-ring: 17 42% 53%;
 
-  --popover: red; /*replace with H S L */
+  --popover: 40 38% 99%;
 
-  --popover-foreground: red; /*replace with H S L */
+  --popover-foreground: 164 19% 17%;
 
-  --popover-border: red; /*replace with H S L */
+  --popover-border: 34 22% 85%;
 
-  --primary: red; /*replace with H S L */
+  --primary: 164 26% 25%;
 
-  --primary-foreground: red; /*replace with H S L */
+  --primary-foreground: 40 38% 97%;
 
-  --secondary: red; /*replace with H S L */
+  --secondary: 36 39% 88%;
 
-  --secondary-foreground: red; /*replace with H S L */
+  --secondary-foreground: 164 26% 25%;
 
-  --muted: red; /*replace with H S L */
+  --muted: 38 24% 91%;
 
-  --muted-foreground: red; /*replace with H S L */
+  --muted-foreground: 164 8% 43%;
 
-  --accent: red; /*replace with H S L */
+  --accent: 17 42% 53%;
 
-  --accent-foreground: red; /*replace with H S L */
+  --accent-foreground: 40 38% 97%;
 
-  --destructive: red; /*replace with H S L */
+  --destructive: 2 54% 48%;
 
-  --destructive-foreground: red; /*replace with H S L */
+  --destructive-foreground: 40 38% 97%;
 
-  --input: red; /*replace with H S L */
-  --ring: red; /*replace with H S L */
-  --chart-1: red; /*replace with H S L */
-  --chart-2: red; /*replace with H S L */
-  --chart-3: red; /*replace with H S L */
-  --chart-4: red; /*replace with H S L */
-  --chart-5: red; /*replace with H S L */
+  --input: 34 22% 82%;
+  --ring: 17 42% 53%;
+  --chart-1: 164 26% 25%;
+  --chart-2: 17 42% 53%;
+  --chart-3: 42 48% 66%;
+  --chart-4: 194 24% 44%;
+  --chart-5: 346 26% 62%;
 
-  --app-font-sans: 'Inter', sans-serif;
-  --app-font-serif: Georgia, serif;
-  --app-font-mono: Menlo, monospace;
+  --app-font-sans: 'DM Sans', 'Noto Sans Arabic', sans-serif;
+  --app-font-serif: 'Instrument Serif', 'Noto Sans Arabic', serif;
+  --app-font-mono: 'IBM Plex Mono', monospace;
   --radius: 0.5rem; /* 8px */
   --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0); /*replace with H S L */
   --shadow-xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0); /*replace with H S L */
@@ -227,68 +228,68 @@
   --elevate-1: rgba(255, 255, 255, 0.04);
   --elevate-2: rgba(255, 255, 255, 0.09);
 
-  --background: red; /*replace with H S L */
+  --background: 164 20% 13%;
 
-  --foreground: red; /*replace with H S L */
+  --foreground: 38 30% 93%;
 
-  --border: red; /*replace with H S L */
+  --border: 164 12% 26%;
 
-  --card: red; /*replace with H S L */
+  --card: 164 17% 16%;
 
-  --card-foreground: red; /*replace with H S L */
+  --card-foreground: 38 30% 93%;
 
-  --card-border: red; /*replace with H S L */
+  --card-border: 164 12% 27%;
 
-  --sidebar: red; /*replace with H S L */
+  --sidebar: 164 22% 11%;
 
-  --sidebar-foreground: red; /*replace with H S L */
+  --sidebar-foreground: 38 30% 93%;
 
-  --sidebar-border: red; /*replace with H S L */
+  --sidebar-border: 164 12% 24%;
 
-  --sidebar-primary: red; /*replace with H S L */
+  --sidebar-primary: 36 39% 75%;
 
-  --sidebar-primary-foreground: red; /*replace with H S L */
+  --sidebar-primary-foreground: 164 22% 12%;
 
-  --sidebar-accent: red; /*replace with H S L */
+  --sidebar-accent: 164 15% 21%;
 
-  --sidebar-accent-foreground: red; /*replace with H S L */
+  --sidebar-accent-foreground: 38 30% 93%;
 
-  --sidebar-ring: red; /*replace with H S L */
+  --sidebar-ring: 36 39% 75%;
 
-  --popover: red; /*replace with H S L */
+  --popover: 164 17% 16%;
 
-  --popover-foreground: red; /*replace with H S L */
+  --popover-foreground: 38 30% 93%;
 
-  --popover-border: red; /*replace with H S L */
+  --popover-border: 164 12% 27%;
 
-  --primary: red; /*replace with H S L */
+  --primary: 36 39% 75%;
 
-  --primary-foreground: red; /*replace with H S L */
+  --primary-foreground: 164 22% 12%;
 
-  --secondary: red; /*replace with H S L */
+  --secondary: 164 15% 23%;
 
-  --secondary-foreground: red; /*replace with H S L */
+  --secondary-foreground: 38 30% 93%;
 
-  --muted: red; /*replace with H S L */
+  --muted: 164 15% 20%;
 
-  --muted-foreground: red; /*replace with H S L */
+  --muted-foreground: 38 13% 68%;
 
-  --accent: red; /*replace with H S L */
+  --accent: 17 42% 57%;
 
-  --accent-foreground: red; /*replace with H S L */
+  --accent-foreground: 40 38% 97%;
 
-  --destructive: red; /*replace with H S L */
+  --destructive: 2 58% 56%;
 
-  --destructive-foreground: red; /*replace with H S L */
+  --destructive-foreground: 40 38% 97%;
 
   /* Used as the border around inputs. Dark mode: Should be a border that is light enough to have high contrast when rendered on a --card background. More contrast than standard --border */
-  --input: red; /*replace with H S L */
-  --ring: red; /*replace with H S L */
-  --chart-1: red; /*replace with H S L */
-  --chart-2: red; /*replace with H S L */
-  --chart-3: red; /*replace with H S L */
-  --chart-4: red; /*replace with H S L */
-  --chart-5: red; /*replace with H S L */
+  --input: 164 12% 29%;
+  --ring: 36 39% 75%;
+  --chart-1: 36 39% 75%;
+  --chart-2: 17 42% 62%;
+  --chart-3: 194 32% 63%;
+  --chart-4: 346 32% 68%;
+  --chart-5: 42 56% 72%;
 
   --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
   --shadow-xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
@@ -318,7 +319,18 @@
   body {
     @apply font-sans antialiased bg-background text-foreground;
   }
+  html { scroll-behavior: smooth; }
+  body { min-height: 100dvh; }
 }
+
+@layer utilities {
+  .font-editorial { font-family: var(--app-font-serif); }
+}
+.wedpho-shell { background: radial-gradient(ellipse at 80% 0%, rgba(213,181,126,.12), transparent 32%), hsl(var(--background)); }
+.photo-card { transition: transform .35s ease, box-shadow .35s ease; }
+.photo-card:hover { transform: translateY(-4px); box-shadow: 0 18px 45px rgba(54,65,56,.11); }
+.reveal { animation: rise-in .55s both cubic-bezier(.2,.7,.2,1); }
+@keyframes rise-in { from { opacity:0; transform:translateY(12px) } to { opacity:1; transform:translateY(0) } }
 
 /**
  * Using the elevate system.

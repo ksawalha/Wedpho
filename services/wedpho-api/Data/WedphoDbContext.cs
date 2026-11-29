@@ -1,0 +1,114 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Wedpho.Api.Domain;
+
+namespace Wedpho.Api.Data;
+
+public sealed class WedphoDbContext
+    : IdentityDbContext<AppUser, IdentityRole<int>, int>
+{
+    public WedphoDbContext(DbContextOptions<WedphoDbContext> options)
+        : base(options) { }
+
+    public DbSet<Photographer> Photographers => Set<Photographer>();
+    public DbSet<PortfolioPhoto> PortfolioPhotos => Set<PortfolioPhoto>();
+    public DbSet<UnavailableDate> UnavailableDates => Set<UnavailableDate>();
+    public DbSet<Package> Packages => Set<Package>();
+    public DbSet<PrintSize> PrintSizes => Set<PrintSize>();
+    public DbSet<Booking> Bookings => Set<Booking>();
+    public DbSet<Quote> Quotes => Set<Quote>();
+    public DbSet<Photo> Photos => Set<Photo>();
+    public DbSet<Review> Reviews => Set<Review>();
+    public DbSet<PrintOrder> PrintOrders => Set<PrintOrder>();
+    public DbSet<PrintOrderItem> PrintOrderItems => Set<PrintOrderItem>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<EmailOutbox> EmailOutbox => Set<EmailOutbox>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+
+        builder.Entity<AppUser>().ToTable("Users");
+        builder.Entity<IdentityRole<int>>().ToTable("Roles");
+        builder.Entity<IdentityUserRole<int>>().ToTable("UserRoles");
+        builder.Entity<IdentityUserClaim<int>>().ToTable("UserClaims");
+        builder.Entity<IdentityUserLogin<int>>().ToTable("UserLogins");
+        builder.Entity<IdentityRoleClaim<int>>().ToTable("RoleClaims");
+        builder.Entity<IdentityUserToken<int>>().ToTable("UserTokens");
+
+        var listConverter = new ValueConverter<List<string>, string>(
+            values => JsonValueConverters.SerializeList(values),
+            value => JsonValueConverters.DeserializeList(value));
+
+        builder.Entity<Photographer>(entity =>
+        {
+            entity.HasIndex(x => x.UserId).IsUnique();
+            entity.Property(x => x.AreasCovered).HasConversion(listConverter).HasColumnType("json");
+            entity.Property(x => x.Services).HasConversion(listConverter).HasColumnType("json");
+            entity.Property(x => x.ShootingStyles).HasConversion(listConverter).HasColumnType("json");
+            entity.Property(x => x.ExistingWorkLinks).HasConversion(listConverter).HasColumnType("json");
+            entity.HasOne(x => x.User).WithOne(x => x.Photographer)
+                .HasForeignKey<Photographer>(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<UnavailableDate>()
+            .HasIndex(x => new { x.PhotographerId, x.Date }).IsUnique();
+        builder.Entity<Package>()
+            .Property(x => x.Inclusions).HasConversion(listConverter).HasColumnType("json");
+        builder.Entity<Package>().Property(x => x.PriceJod).HasPrecision(12, 3);
+        builder.Entity<Booking>()
+            .Property(x => x.Locations).HasConversion(listConverter).HasColumnType("json");
+        builder.Entity<Booking>()
+            .Property(x => x.Services).HasConversion(listConverter).HasColumnType("json");
+        builder.Entity<Booking>().Property(x => x.EventDate).HasColumnType("date");
+        builder.Entity<Booking>().Property(x => x.EstimatedHours).HasPrecision(5, 2);
+        builder.Entity<Booking>()
+            .HasIndex(x => new { x.PhotographerId, x.EventDate, x.Status });
+        builder.Entity<Booking>()
+            .HasOne(x => x.Couple).WithMany()
+            .HasForeignKey(x => x.CoupleUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<Booking>()
+            .HasOne(x => x.Photographer).WithMany()
+            .HasForeignKey(x => x.PhotographerId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<Booking>()
+            .HasOne(x => x.Package).WithMany()
+            .HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.SetNull);
+
+        builder.Entity<Quote>()
+            .HasIndex(x => x.BookingId).IsUnique();
+        builder.Entity<Quote>().Property(x => x.QuotePriceJod).HasPrecision(12, 3);
+        builder.Entity<Quote>()
+            .HasOne(x => x.Booking).WithOne(x => x.Quote)
+            .HasForeignKey<Quote>(x => x.BookingId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<Photo>().HasIndex(x => new { x.BookingId, x.ObjectKey }).IsUnique();
+        builder.Entity<Photo>().Property(x => x.SizeBytes).HasColumnType("bigint");
+        builder.Entity<Review>()
+            .HasIndex(x => x.BookingId).IsUnique();
+        builder.Entity<Review>()
+            .HasOne(x => x.Booking).WithOne(x => x.Review)
+            .HasForeignKey<Review>(x => x.BookingId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<PrintOrderItem>()
+            .HasOne(x => x.PrintOrder).WithMany(x => x.Items)
+            .HasForeignKey(x => x.PrintOrderId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<PrintOrderItem>()
+            .HasOne(x => x.Photo).WithMany()
+            .HasForeignKey(x => x.PhotoId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<PrintOrderItem>()
+            .HasOne(x => x.PrintSize).WithMany()
+            .HasForeignKey(x => x.PrintSizeId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<AuditLog>()
+            .HasOne(x => x.AdminUser).WithMany()
+            .HasForeignKey(x => x.AdminUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<Notification>()
+            .HasOne(x => x.User).WithMany()
+            .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<EmailOutbox>().HasIndex(x => new { x.SentAt, x.CreatedAt });
+        builder.Entity<EmailOutbox>().Property(x => x.HtmlBody).HasColumnType("longtext");
+    }
+}
