@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Wedpho"
+description = "A bilingual wedding photographer marketplace for couples and verified photographers in Amman, with transparent portfolios and prices, structured bookings, private photo delivery, reviews, print orders, and moderation."
+version = "1.0.0"
+id = "artifacts/wedpho"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 26050
+
+[services.development]
+run = "pnpm --filter @workspace/wedpho run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/wedpho", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/wedpho/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "26050"
+BASE_PATH = "/"
