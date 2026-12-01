@@ -51,7 +51,7 @@ public static class AdminEndpoints
         var profiles = await db.Photographers.AsNoTracking()
             .Include(item => item.User)
             .Include(item => item.PortfolioPhotos.OrderBy(photo => photo.SortOrder))
-            .Include(item => item.Packages.Where(package => package.IsActive).OrderBy(package => package.PriceJod))
+            .Include(item => item.Packages.Where(package => package.IsActive))
             .Include(item => item.PrintSizes)
             .Where(item => item.ApprovalStatus == "Pending" || item.ApprovalStatus == "Rejected")
             .OrderBy(item => item.ApprovalStatus == "Pending" ? 0 : 1)

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const API_PORT = 5091;
 const API_BASE = `http://127.0.0.1:${API_PORT}`;
-const TEST_DATA_DIR = path.resolve('services/wedpho-api/App_Data_Test');
+const TEST_DATA_DIR = path.join(os.tmpdir(), `wedpho-e2e-${Date.now()}`);
 fs.rmSync(TEST_DATA_DIR, { recursive: true, force: true });
 fs.mkdirSync(TEST_DATA_DIR, { recursive: true });
 
@@ -47,19 +48,30 @@ class CookieSession {
 }
 
 async function waitForHealth() {
-  for (let i = 0; i < 60; i++) {
+  let lastErr;
+  for (let i = 0; i < 30; i++) {
     try {
       const r = await fetch(`${API_BASE}/api/healthz`);
       if (r.ok) return await r.json();
-    } catch {}
+      lastErr = new Error(`HTTP ${r.status}`);
+    } catch (e) {
+      lastErr = e;
+    }
     await new Promise((r) => setTimeout(r, 500));
   }
-  throw new Error('API server failed to become healthy');
+  throw new Error(`API server failed to become healthy: ${lastErr}`);
 }
 
+const apiExe = process.platform === 'win32'
+  ? path.resolve('services/wedpho-api/bin/Debug/net9.0/Wedpho.Api.exe')
+  : 'dotnet';
+const apiArgs = process.platform === 'win32'
+  ? []
+  : ['exec', path.resolve('services/wedpho-api/bin/Debug/net9.0/Wedpho.Api.dll')];
+
 const apiProc = spawn(
-  'dotnet',
-  ['run', '--no-build', '--project', 'services/wedpho-api/Wedpho.Api.csproj'],
+  apiExe,
+  apiArgs,
   {
     env: {
       ...process.env,
@@ -361,7 +373,14 @@ try {
   console.log('7. Admin approval, audit log, PDPL breach tools, and personal data export passed');
 
   console.log('\nALL E2E API VERIFICATION CHECKS PASSED!');
+} catch (err) {
+  console.error('E2E VERIFICATION FAILED:', err);
+  console.error('--- SERVER LOGS ---\n' + serverLogs);
+  process.exitCode = 1;
 } finally {
-  apiProc.kill('SIGTERM');
-  fs.rmSync(TEST_DATA_DIR, { recursive: true, force: true });
+  apiProc.kill();
+  await new Promise((r) => setTimeout(r, 500));
+  try {
+    fs.rmSync(TEST_DATA_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {}
 }

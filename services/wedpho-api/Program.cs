@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -101,6 +102,12 @@ builder.Services.AddRateLimiter(options =>
 });
 
 builder.Services.AddSingleton(new RuntimeConfiguration(true, useMySql ? "MySQL" : "SQLite"));
+var keysDir = builder.Configuration["DATA_PROTECTION_KEYS_PATH"]
+    ?? Path.Combine(Path.GetDirectoryName(sqlitePath) ?? Environment.CurrentDirectory, "keys");
+Directory.CreateDirectory(keysDir);
+builder.Services.AddDataProtection()
+    .SetApplicationName("Wedpho")
+    .PersistKeysToFileSystem(new DirectoryInfo(keysDir));
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddSingleton<IPhotoStorage, PhotoStorage>();
 builder.Services.AddScoped<AuditWriter>();

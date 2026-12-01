@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Wedpho.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+d5b47dad4b8ce8d63a746d8e91b86957667400b9")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+503fdac792dddcc291bd10855ee62647ede4aa8b")]
 [assembly: System.Reflection.AssemblyProductAttribute("Wedpho.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Wedpho.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

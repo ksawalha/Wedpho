@@ -5,6 +5,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+
 $timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $targetDir = Join-Path $BackupRoot "wedpho-$timestamp"
 New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
@@ -17,8 +19,9 @@ if (Test-Path $sqliteFile) {
 
 # 2. Backup private photo storage
 $uploadsDir = Join-Path $DataDir "private-uploads"
+$zipPath = Join-Path $targetDir "private-uploads.zip"
 if (Test-Path $uploadsDir) {
-  Compress-Archive -Path $uploadsDir -DestinationPath (Join-Path $targetDir "private-uploads.zip") -Force
+  [System.IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $uploadsDir).Path, (Join-Path (Resolve-Path $targetDir).Path "private-uploads.zip"))
 }
 
 # 3. Verify restore into a temporary directory (SRS 4.2.1)
@@ -28,8 +31,8 @@ try {
   if (Test-Path (Join-Path $targetDir "wedpho.db")) {
     Copy-Item (Join-Path $targetDir "wedpho.db") (Join-Path $verifyDir "wedpho.db") -Force
   }
-  if (Test-Path (Join-Path $targetDir "private-uploads.zip")) {
-    Expand-Archive -Path (Join-Path $targetDir "private-uploads.zip") -DestinationPath $verifyDir -Force
+  if (Test-Path $zipPath) {
+    [System.IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path $zipPath).Path, $verifyDir)
   }
   Write-Host "Backup and restore verification succeeded: $targetDir"
 } finally {

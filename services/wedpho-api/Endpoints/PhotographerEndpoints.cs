@@ -309,9 +309,8 @@ public static class PhotographerEndpoints
 
         var packages = await db.Packages.AsNoTracking()
             .Where(item => item.PhotographerId == profileId && item.IsActive)
-            .OrderBy(item => item.PriceJod)
             .ToListAsync(cancellationToken);
-        return Results.Ok(packages.Select(DtoMapper.Package));
+        return Results.Ok(packages.OrderBy(item => item.PriceJod).Select(DtoMapper.Package));
     }
 
     private static async Task<IResult> CreatePackage(
@@ -588,7 +587,7 @@ public static class PhotographerEndpoints
         db.Photographers
             .Include(item => item.User)
             .Include(item => item.PortfolioPhotos.OrderBy(photo => photo.SortOrder))
-            .Include(item => item.Packages.Where(package => package.IsActive).OrderBy(package => package.PriceJod))
+            .Include(item => item.Packages.Where(package => package.IsActive))
             .Include(item => item.PrintSizes.OrderBy(size => size.Label));
 
     private static string? ValidatePackage(PackageInput input)

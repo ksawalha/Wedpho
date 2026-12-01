@@ -174,7 +174,7 @@ public static class DiscoveryEndpoints
         var profile = await db.Photographers.AsNoTracking()
             .Include(item => item.User)
             .Include(item => item.PortfolioPhotos.OrderBy(photo => photo.SortOrder))
-            .Include(item => item.Packages.Where(package => package.IsActive).OrderBy(package => package.PriceJod))
+            .Include(item => item.Packages.Where(package => package.IsActive))
             .Include(item => item.PrintSizes.OrderBy(size => size.Label))
             .SingleOrDefaultAsync(item => item.Id == photographerId
                 && item.ApprovalStatus == "Approved"
