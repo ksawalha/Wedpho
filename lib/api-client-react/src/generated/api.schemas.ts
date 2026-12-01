@@ -160,6 +160,7 @@ export interface PortfolioPhoto {
   previewUrl?: string | null;
   album: string;
   sortOrder: number;
+  fileName?: string;
 }
 
 export type PackagePriceType = typeof PackagePriceType[keyof typeof PackagePriceType];
@@ -192,6 +193,7 @@ export type PhotographerProfile = PhotographerCard & ({
   approvalStatus?: PhotographerProfileApprovalStatus;
   /** @nullable */
   rejectionReason?: string | null;
+  existingWorkLinks?: string[];
   portfolioPhotos?: PortfolioPhoto[];
   packages?: Package[];
   printSizes?: PrintSize[];
@@ -216,6 +218,32 @@ export interface PhotographerProfileInput {
   /** @maxLength 300 */
   contactDetails?: string;
   existingWorkLinks?: string[];
+}
+
+export interface PortfolioPhotoCreateInput {
+  objectKey: string;
+  fileName: string;
+  album: string;
+  sortOrder: number;
+}
+
+export interface PortfolioPhotoUpdateInput {
+  /** @nullable */
+  album?: string | null;
+  /** @nullable */
+  sortOrder?: number | null;
+}
+
+export interface PortfolioReorderInput {
+  photoIds: number[];
+}
+
+export interface PrintSizeInput {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  label: string;
 }
 
 export type PackageInputPriceType = typeof PackageInputPriceType[keyof typeof PackageInputPriceType];
@@ -281,7 +309,13 @@ export interface Booking {
   photographerName: string;
   coupleNames: string;
   /** @nullable */
+  coupleEmail?: string | null;
+  /** @nullable */
+  couplePhone?: string | null;
+  /** @nullable */
   packageId?: number | null;
+  /** @nullable */
+  packageName?: string | null;
   requestType: BookingRequestType;
   eventDate: string;
   locations: string[];
@@ -303,6 +337,8 @@ export interface Booking {
   /** @nullable */
   quoteConditions?: string | null;
   photosDelivered: boolean;
+  quoteAccepted?: boolean;
+  hasReview?: boolean;
 }
 
 export type BookingInputRequestType = typeof BookingInputRequestType[keyof typeof BookingInputRequestType];
@@ -343,9 +379,12 @@ export const BookingActionAction = {
   quote: 'quote',
   'accept-package': 'accept-package',
   'accept-quote': 'accept-quote',
+  'confirm-second-booking': 'confirm-second-booking',
+  'reject-second-booking': 'reject-second-booking',
   decline: 'decline',
   withdraw: 'withdraw',
   cancel: 'cancel',
+  'deliver-photos': 'deliver-photos',
   complete: 'complete',
 } as const;
 
@@ -528,6 +567,8 @@ export interface Notification {
   message: string;
   createdAt: string;
   read: boolean;
+  /** @nullable */
+  link?: string | null;
 }
 
 export interface Dashboard {
@@ -546,6 +587,8 @@ export interface AdminDashboard {
   confirmedBookings: number;
   completedBookings: number;
   reportedReviews: number;
+  couples?: number;
+  blockedUsers?: number;
 }
 
 export type PhotographerDecisionDecision = typeof PhotographerDecisionDecision[keyof typeof PhotographerDecisionDecision];
@@ -582,6 +625,46 @@ export interface AuditEntry {
   actionTime: string;
 }
 
+export interface AdminUser {
+  id: number;
+  fullName: string;
+  email: string;
+  /** @nullable */
+  phone?: string | null;
+  role: string;
+  emailConfirmed: boolean;
+  isBlocked: boolean;
+  /** @nullable */
+  blockReason?: string | null;
+  consentGiven: boolean;
+  /** @nullable */
+  photographerApprovalStatus?: string | null;
+}
+
+export interface BreachAffectedUser {
+  id: number;
+  fullName: string;
+  email: string;
+  /** @nullable */
+  phone?: string | null;
+  role: string;
+  consentGiven: boolean;
+}
+
+export interface BreachNotifyInput {
+  incidentSummary: string;
+  recommendedAction: string;
+  /** @nullable */
+  userIds?: number[] | null;
+  confirm: boolean;
+}
+
+export interface BreachNotifyResult {
+  notifiedCount: number;
+  recordedAt: string;
+  message: string;
+}
+
 /**
  * Sign-in required
  */
@@ -601,6 +684,7 @@ export type ListPhotographersParams = {
 search?: string;
 style?: string;
 service?: string;
+area?: string;
 eventDate?: string;
 /**
  * @minimum 0
@@ -628,7 +712,20 @@ export const ListPhotographersSort = {
   'price-high': 'price-high',
 } as const;
 
+export type ExportMyData200 = { [key: string]: unknown };
+
 export type ListMyBookingsParams = {
 status?: string;
+search?: string;
+eventDate?: string;
+};
+
+export type ListAdminUsersParams = {
+search?: string;
+role?: string;
+};
+
+export type ListBreachAffectedUsersParams = {
+role?: string;
 };
 

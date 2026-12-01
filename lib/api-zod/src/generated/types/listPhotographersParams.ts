@@ -11,6 +11,7 @@ export type ListPhotographersParams = {
 search?: string;
 style?: string;
 service?: string;
+area?: string;
 eventDate?: Date;
 /**
  * @minimum 0

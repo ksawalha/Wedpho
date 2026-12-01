@@ -15,11 +15,14 @@ public static class AdminEndpoints
         admin.MapGet("/dashboard", GetDashboard);
         admin.MapGet("/photographer-registrations", ListPhotographerRegistrations);
         admin.MapPost("/photographer-registrations/{photographerId:int}/decision", DecidePhotographer);
+        admin.MapGet("/users", ListUsers);
         admin.MapPost("/users/{userId:int}/block", BlockUser);
         admin.MapPost("/users/{userId:int}/unblock", UnblockUser);
         admin.MapGet("/reported-reviews", ListReportedReviews);
         admin.MapPost("/reviews/{reviewId:int}/hide", HideReview);
         admin.MapGet("/audit-log", ListAuditLog);
+        admin.MapGet("/breach-affected-users", ListBreachAffectedUsers);
+        admin.MapPost("/breach-notify", NotifyBreachAffectedUsers);
         return app;
     }
 
@@ -33,7 +36,9 @@ public static class AdminEndpoints
             await db.Bookings.CountAsync(cancellationToken),
             await db.Bookings.CountAsync(item => item.Status == "Confirmed", cancellationToken),
             await db.Bookings.CountAsync(item => item.Status == "Completed", cancellationToken),
-            await db.Reviews.CountAsync(item => item.IsReported && !item.IsHidden, cancellationToken));
+            await db.Reviews.CountAsync(item => item.IsReported && !item.IsHidden, cancellationToken),
+            await db.Users.CountAsync(item => item.Role == "Couple" && !item.IsBlocked, cancellationToken),
+            await db.Users.CountAsync(item => item.IsBlocked, cancellationToken));
         return Results.Ok(result);
     }
 
@@ -66,6 +71,8 @@ public static class AdminEndpoints
         PhotographerDecisionInput input,
         System.Security.Claims.ClaimsPrincipal principal,
         WedphoDbContext db,
+        IPhotoStorage storage,
+        HttpContext context,
         CancellationToken cancellationToken)
     {
         if (EndpointAccess.UserId(principal) is not int adminId
@@ -92,8 +99,6 @@ public static class AdminEndpoints
 
         profile.ApprovalStatus = input.Decision == "approve" ? "Approved" : "Rejected";
         profile.RejectionReason = input.Decision == "reject" ? input.Reason!.Trim() : null;
-        var adminName = await db.Users.Where(item => item.Id == adminId)
-            .Select(item => item.FullName).SingleOrDefaultAsync(cancellationToken) ?? "Administrator";
         db.AuditLogs.Add(new AuditLog
         {
             AdminUserId = adminId,
@@ -111,7 +116,50 @@ public static class AdminEndpoints
             "/photographer/profile");
         await db.SaveChangesAsync(cancellationToken);
 
-        return Results.Ok(await DiscoveryEndpoints.BuildProfileDto(profile, db, storage: null!, context: null!, cancellationToken));
+        return Results.Ok(await DiscoveryEndpoints.BuildProfileDto(profile, db, storage, context, cancellationToken));
+    }
+
+    private static async Task<IResult> ListUsers(
+        string? search,
+        string? role,
+        WedphoDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var query = db.Users.AsNoTracking()
+            .Include(item => item.Photographer)
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(role) && role is "Couple" or "Photographer" or "Admin")
+        {
+            query = query.Where(item => item.Role == role);
+        }
+
+        var users = await query
+            .OrderByDescending(item => item.Id)
+            .Take(200)
+            .ToListAsync(cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            users = users.Where(u =>
+                u.FullName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (u.Email?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (u.Photographer?.StudioName.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false))
+                .ToList();
+        }
+
+        return Results.Ok(users.Select(u => new AdminUserDto(
+            u.Id,
+            u.FullName,
+            u.Email ?? "",
+            u.PhoneNumber,
+            u.Role,
+            u.EmailConfirmed,
+            u.IsBlocked,
+            u.BlockReason,
+            u.ConsentGiven,
+            u.Photographer?.ApprovalStatus)));
     }
 
     private static async Task<IResult> BlockUser(
@@ -152,7 +200,7 @@ public static class AdminEndpoints
         {
             AdminUserId = adminId,
             Action = "Block user",
-            Target = $"User:{user.Id}",
+            Target = $"User:{user.Id} ({user.Email}) - {user.BlockReason}",
             ActionTime = DateTime.UtcNow
         });
         await db.SaveChangesAsync(cancellationToken);
@@ -187,7 +235,7 @@ public static class AdminEndpoints
         {
             AdminUserId = adminId,
             Action = "Unblock user",
-            Target = $"User:{user.Id}",
+            Target = $"User:{user.Id} ({user.Email})",
             ActionTime = DateTime.UtcNow
         });
         await db.SaveChangesAsync(cancellationToken);
@@ -211,7 +259,7 @@ public static class AdminEndpoints
     private static async Task<IResult> HideReview(
         int reviewId,
         System.Security.Claims.ClaimsPrincipal principal,
-        Wedpho.Api.Data.WedphoDbContext db,
+        WedphoDbContext db,
         CancellationToken cancellationToken)
     {
         if (EndpointAccess.UserId(principal) is not int adminId)
@@ -252,6 +300,80 @@ public static class AdminEndpoints
                 item.ActionTime))
             .ToListAsync(cancellationToken);
         return Results.Ok(log);
+    }
+
+    private static async Task<IResult> ListBreachAffectedUsers(
+        string? role,
+        WedphoDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var query = db.Users.AsNoTracking()
+            .Where(item => item.Email != null && !item.Email.EndsWith("@wedpho.invalid"));
+        if (!string.IsNullOrWhiteSpace(role) && role is "Couple" or "Photographer" or "Admin")
+        {
+            query = query.Where(item => item.Role == role);
+        }
+
+        var affected = await query
+            .OrderBy(item => item.Id)
+            .Select(item => new BreachAffectedUserDto(
+                item.Id,
+                item.FullName,
+                item.Email!,
+                item.PhoneNumber,
+                item.Role,
+                item.ConsentGiven))
+            .ToListAsync(cancellationToken);
+        return Results.Ok(affected);
+    }
+
+    private static async Task<IResult> NotifyBreachAffectedUsers(
+        BreachNotifyInput input,
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (EndpointAccess.UserId(principal) is not int adminId)
+        {
+            return Results.Unauthorized();
+        }
+        if (!input.Confirm || string.IsNullOrWhiteSpace(input.IncidentSummary) || string.IsNullOrWhiteSpace(input.RecommendedAction))
+        {
+            return Results.BadRequest(new ApiError("Confirm and provide an incident summary and recommended action.", "invalid_breach_notice"));
+        }
+
+        var query = db.Users
+            .Where(item => item.Email != null && !item.Email.EndsWith("@wedpho.invalid"));
+        if (input.UserIds is { Count: > 0 })
+        {
+            query = query.Where(item => input.UserIds.Contains(item.Id));
+        }
+
+        var recipients = await query.ToListAsync(cancellationToken);
+        var now = DateTime.UtcNow;
+        foreach (var user in recipients)
+        {
+            AddNotification(
+                db,
+                user,
+                "Important Security Notice (PDPL Article 17)",
+                $"{input.IncidentSummary.Trim()} Recommended action: {input.RecommendedAction.Trim()}",
+                "/account/settings");
+        }
+
+        db.AuditLogs.Add(new AuditLog
+        {
+            AdminUserId = adminId,
+            Action = "Send data breach notice",
+            Target = $"Users notified: {recipients.Count}",
+            ActionTime = now
+        });
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Results.Ok(new BreachNotifyResultDto(
+            recipients.Count,
+            now,
+            $"Queued 24-hour PDPL security incident notification for {recipients.Count} affected user(s)."));
     }
 
     private static void AddNotification(

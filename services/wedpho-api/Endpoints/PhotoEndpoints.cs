@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Microsoft.EntityFrameworkCore;
 using Wedpho.Api.Data;
 using Wedpho.Api.Domain;
@@ -10,9 +11,18 @@ public static class PhotoEndpoints
     public static IEndpointRouteBuilder MapPhotoEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/bookings/{bookingId:int}/photos", ListPhotos).RequireAuthorization();
+        app.MapGet("/api/bookings/{bookingId:int}/photos/archive", DownloadArchive).RequireAuthorization();
         app.MapPost("/api/bookings/{bookingId:int}/photos/upload-url", RequestUpload)
             .RequireAuthorization(policy => policy.RequireRole("Photographer"));
         app.MapPost("/api/bookings/{bookingId:int}/photos/complete", CompleteUpload)
+            .RequireAuthorization(policy => policy.RequireRole("Photographer"));
+        app.MapPost("/api/bookings/{bookingId:int}/photos/resumable/init", InitResumableUpload)
+            .RequireAuthorization(policy => policy.RequireRole("Photographer"));
+        app.MapGet("/api/bookings/{bookingId:int}/photos/resumable/{sessionId}", GetResumableStatus)
+            .RequireAuthorization(policy => policy.RequireRole("Photographer"));
+        app.MapPut("/api/bookings/{bookingId:int}/photos/resumable/{sessionId}/chunk", UploadResumableChunk)
+            .RequireAuthorization(policy => policy.RequireRole("Photographer"));
+        app.MapPost("/api/bookings/{bookingId:int}/photos/resumable/{sessionId}/complete", CompleteResumableUpload)
             .RequireAuthorization(policy => policy.RequireRole("Photographer"));
         app.MapPost("/api/photos/{photoId:int}/download-url", RequestDownload).RequireAuthorization();
 
@@ -29,12 +39,21 @@ public static class PhotoEndpoints
         HttpContext context,
         CancellationToken cancellationToken)
     {
+        var userId = EndpointAccess.UserId(principal);
+        if (userId is null)
+        {
+            return Results.Unauthorized();
+        }
+        var role = principal.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
         var booking = await BookingEndpoints.GetAuthorizedBooking(bookingId, principal, db, cancellationToken);
-        if (booking is null)
+        if (booking is null || !await BookingEndpoints.CanAccessDeliveredPhotos(booking, userId.Value, role, db, cancellationToken))
         {
             return Results.NotFound(new ApiError("Booking not found.", "not_found"));
         }
-        if (booking.Status is not ("Confirmed" or "Completed") || !booking.PhotosDelivered)
+
+        var isAssignedPhotographer = role == "Photographer" && booking.Photographer.UserId == userId.Value;
+        if (booking.Status is not ("Confirmed" or "Completed")
+            || (!booking.PhotosDelivered && !isAssignedPhotographer))
         {
             return Results.Conflict(new ApiError("Photos are not available yet.", "photos_not_delivered"));
         }
@@ -53,9 +72,75 @@ public static class PhotoEndpoints
                 photo.ContentType,
                 photo.SizeBytes,
                 photo.UploadDate,
-                await storage.CreateDownloadUrlAsync(photo.ObjectKey, context, cancellationToken)));
+                await storage.CreateDownloadUrlAsync(photo.ObjectKey, context, cancellationToken, inlinePreview: true, contentType: photo.ContentType)));
         }
         return Results.Ok(output);
+    }
+
+    private static async Task<IResult> DownloadArchive(
+        int bookingId,
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        IPhotoStorage storage,
+        CancellationToken cancellationToken)
+    {
+        var userId = EndpointAccess.UserId(principal);
+        if (userId is null)
+        {
+            return Results.Unauthorized();
+        }
+        var role = principal.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+        var booking = await BookingEndpoints.GetAuthorizedBooking(bookingId, principal, db, cancellationToken);
+        if (booking is null || !await BookingEndpoints.CanAccessDeliveredPhotos(booking, userId.Value, role, db, cancellationToken))
+        {
+            return Results.NotFound(new ApiError("Booking not found.", "not_found"));
+        }
+
+        var isAssignedPhotographer = role == "Photographer" && booking.Photographer.UserId == userId.Value;
+        if (booking.Status is not ("Confirmed" or "Completed")
+            || (!booking.PhotosDelivered && !isAssignedPhotographer))
+        {
+            return Results.Conflict(new ApiError("Photos are not available yet.", "photos_not_delivered"));
+        }
+
+        var photos = await db.Photos.AsNoTracking()
+            .Where(item => item.BookingId == bookingId)
+            .OrderBy(item => item.UploadDate)
+            .ToListAsync(cancellationToken);
+        if (photos.Count == 0)
+        {
+            return Results.NotFound(new ApiError("No delivered photos found.", "not_found"));
+        }
+
+        try
+        {
+            await using var buffer = new MemoryStream();
+            using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var photo in photos)
+                {
+                    var name = Path.GetFileName(photo.FileName);
+                    if (string.IsNullOrWhiteSpace(name))
+                    {
+                        name = $"photo-{photo.Id}.jpg";
+                    }
+                    if (!usedNames.Add(name))
+                    {
+                        name = $"{photo.Id}-{name}";
+                    }
+                    var entry = archive.CreateEntry(name, CompressionLevel.NoCompression);
+                    await using var entryStream = entry.Open();
+                    await storage.CopyToAsync(photo.ObjectKey, entryStream, cancellationToken);
+                }
+            }
+            buffer.Position = 0;
+            return Results.File(buffer.ToArray(), "application/zip", $"wedpho-booking-{bookingId}-photos.zip");
+        }
+        catch (StorageConfigurationException exception)
+        {
+            return Results.Json(new ApiError(exception.Message, "storage_not_configured"), statusCode: 503);
+        }
     }
 
     private static async Task<IResult> RequestUpload(
@@ -167,6 +252,144 @@ public static class PhotoEndpoints
             null));
     }
 
+    private static async Task<IResult> InitResumableUpload(
+        int bookingId,
+        PhotoUploadInput input,
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        IPhotoStorage storage,
+        CancellationToken cancellationToken)
+    {
+        var booking = await BookingEndpoints.GetAuthorizedBooking(bookingId, principal, db, cancellationToken);
+        if (booking is null || booking.Photographer.UserId != EndpointAccess.UserId(principal))
+        {
+            return Results.NotFound(new ApiError("Booking not found.", "not_found"));
+        }
+        if (booking.Status != "Confirmed")
+        {
+            return Results.Conflict(new ApiError("Only confirmed bookings can receive delivered photos.", "booking_not_confirmed"));
+        }
+        try
+        {
+            var session = await storage.InitResumableAsync(
+                $"booking/{bookingId}",
+                input.FileName,
+                input.ContentType,
+                input.SizeBytes,
+                cancellationToken);
+            return Results.Ok(session);
+        }
+        catch (Exception ex) when (ex is ArgumentException or StorageConfigurationException)
+        {
+            return Results.BadRequest(new ApiError(ex.Message, "invalid_photo"));
+        }
+    }
+
+    private static async Task<IResult> GetResumableStatus(
+        int bookingId,
+        string sessionId,
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        IPhotoStorage storage,
+        CancellationToken cancellationToken)
+    {
+        var booking = await BookingEndpoints.GetAuthorizedBooking(bookingId, principal, db, cancellationToken);
+        if (booking is null || booking.Photographer.UserId != EndpointAccess.UserId(principal))
+        {
+            return Results.NotFound(new ApiError("Booking not found.", "not_found"));
+        }
+        try
+        {
+            return Results.Ok(await storage.GetResumableStatusAsync(sessionId, cancellationToken));
+        }
+        catch (FileNotFoundException ex)
+        {
+            return Results.NotFound(new ApiError(ex.Message, "session_not_found"));
+        }
+    }
+
+    private static async Task<IResult> UploadResumableChunk(
+        int bookingId,
+        string sessionId,
+        long offset,
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        IPhotoStorage storage,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var booking = await BookingEndpoints.GetAuthorizedBooking(bookingId, principal, db, cancellationToken);
+        if (booking is null || booking.Photographer.UserId != EndpointAccess.UserId(principal))
+        {
+            return Results.NotFound(new ApiError("Booking not found.", "not_found"));
+        }
+        try
+        {
+            var status = await storage.AppendResumableChunkAsync(sessionId, offset, context.Request.Body, cancellationToken);
+            return Results.Ok(status);
+        }
+        catch (FileNotFoundException ex)
+        {
+            return Results.NotFound(new ApiError(ex.Message, "session_not_found"));
+        }
+        catch (InvalidDataException ex)
+        {
+            return Results.BadRequest(new ApiError(ex.Message, "invalid_chunk"));
+        }
+    }
+
+    private static async Task<IResult> CompleteResumableUpload(
+        int bookingId,
+        string sessionId,
+        PhotoUploadComplete input,
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        IPhotoStorage storage,
+        CancellationToken cancellationToken)
+    {
+        var booking = await BookingEndpoints.GetAuthorizedBooking(bookingId, principal, db, cancellationToken);
+        if (booking is null || booking.Photographer.UserId != EndpointAccess.UserId(principal))
+        {
+            return Results.NotFound(new ApiError("Booking not found.", "not_found"));
+        }
+        if (booking.Status != "Confirmed")
+        {
+            return Results.Conflict(new ApiError("Only confirmed bookings can receive delivered photos.", "booking_not_confirmed"));
+        }
+
+        try
+        {
+            var objectKey = await storage.CompleteResumableAsync(sessionId, cancellationToken);
+            var photo = new Photo
+            {
+                BookingId = bookingId,
+                ObjectKey = objectKey,
+                FileName = Path.GetFileName(input.FileName),
+                ContentType = input.ContentType,
+                SizeBytes = input.SizeBytes,
+                UploadDate = DateTime.UtcNow
+            };
+            db.Photos.Add(photo);
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.Created($"/api/bookings/{bookingId}/photos", new PhotoDto(
+                photo.Id,
+                photo.BookingId,
+                photo.FileName,
+                photo.ContentType,
+                photo.SizeBytes,
+                photo.UploadDate,
+                null));
+        }
+        catch (FileNotFoundException ex)
+        {
+            return Results.NotFound(new ApiError(ex.Message, "session_not_found"));
+        }
+        catch (InvalidDataException ex)
+        {
+            return Results.BadRequest(new ApiError(ex.Message, "incomplete_upload"));
+        }
+    }
+
     private static async Task<IResult> RequestDownload(
         int photoId,
         System.Security.Claims.ClaimsPrincipal principal,
@@ -175,25 +398,35 @@ public static class PhotoEndpoints
         HttpContext context,
         CancellationToken cancellationToken)
     {
+        var userId = EndpointAccess.UserId(principal);
+        if (userId is null)
+        {
+            return Results.Unauthorized();
+        }
+        var role = principal.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
         var photo = await db.Photos.AsNoTracking()
             .Include(item => item.Booking)
             .ThenInclude(booking => booking.Photographer)
             .SingleOrDefaultAsync(item => item.Id == photoId, cancellationToken);
         if (photo is null
-            || !await BookingEndpoints.CanAccess(photo.Booking, EndpointAccess.UserId(principal) ?? -1,
-                principal.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value, db, cancellationToken)
-            || photo.Booking.Status is not ("Confirmed" or "Completed")
-            || !photo.Booking.PhotosDelivered)
+            || !await BookingEndpoints.CanAccessDeliveredPhotos(photo.Booking, userId.Value, role, db, cancellationToken)
+            || photo.Booking.Status is not ("Confirmed" or "Completed"))
         {
             return Results.NotFound(new ApiError("Photo not found.", "not_found"));
         }
 
-        var url = await storage.CreateDownloadUrlAsync(photo.ObjectKey, context, cancellationToken);
+        var isAssignedPhotographer = role == "Photographer" && photo.Booking.Photographer.UserId == userId.Value;
+        if (!photo.Booking.PhotosDelivered && !isAssignedPhotographer)
+        {
+            return Results.NotFound(new ApiError("Photo not found.", "not_found"));
+        }
+
+        var url = await storage.CreateDownloadUrlAsync(photo.ObjectKey, context, cancellationToken, inlinePreview: false, contentType: photo.ContentType);
         if (url is null)
         {
             return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
-        return Results.Ok(new DownloadTicket(url, DateTime.UtcNow.AddMinutes(5)));
+        return Results.Ok(new DownloadTicket(url, DateTime.UtcNow.AddMinutes(10)));
     }
 
     private static async Task ServeLocalUpload(

@@ -15,7 +15,13 @@ export interface Booking {
   photographerName: string;
   coupleNames: string;
   /** @nullable */
+  coupleEmail?: string | null;
+  /** @nullable */
+  couplePhone?: string | null;
+  /** @nullable */
   packageId?: number | null;
+  /** @nullable */
+  packageName?: string | null;
   requestType: BookingRequestType;
   eventDate: Date;
   locations: string[];
@@ -37,4 +43,6 @@ export interface Booking {
   /** @nullable */
   quoteConditions?: string | null;
   photosDelivered: boolean;
+  quoteAccepted?: boolean;
+  hasReview?: boolean;
 }

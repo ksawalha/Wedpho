@@ -1,10 +1,8 @@
-using System.Net;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Wedpho.Api.Data;
 using Wedpho.Api.Domain;
-using Wedpho.Api.Services;
 
 namespace Wedpho.Api.Endpoints;
 
@@ -30,6 +28,7 @@ public static class AuthEndpoints
         UserManager<AppUser> users,
         WedphoDbContext db,
         HttpContext context,
+        IWebHostEnvironment env,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
@@ -84,12 +83,23 @@ public static class AuthEndpoints
 
         if (user.Role == "Photographer")
         {
-            db.Photographers.Add(new Photographer
+            var photographer = new Photographer
             {
                 UserId = user.Id,
                 StudioName = user.FullName,
-                ApprovalStatus = "Pending"
-            });
+                ApprovalStatus = "Pending",
+                AreasCovered = ["Amman"],
+                Services = ["Photography"],
+                PrintSizes =
+                [
+                    new PrintSize { Label = "10×15 cm" },
+                    new PrintSize { Label = "13×18 cm" },
+                    new PrintSize { Label = "15×21 cm" },
+                    new PrintSize { Label = "20×30 cm" },
+                    new PrintSize { Label = "30×45 cm" }
+                ]
+            };
+            db.Photographers.Add(photographer);
         }
 
         var token = await users.GenerateEmailConfirmationTokenAsync(user);
@@ -105,8 +115,13 @@ public static class AuthEndpoints
         });
         await db.SaveChangesAsync(cancellationToken);
 
-        loggerFactory.CreateLogger("Wedpho.Auth").LogInformation(
-            "A new {Role} account was registered for verification", user.Role);
+        var logger = loggerFactory.CreateLogger("Wedpho.Auth");
+        logger.LogInformation("A new {Role} account was registered for verification", user.Role);
+        if (env.IsDevelopment())
+        {
+            logger.LogInformation("DEV verification URL for {Email}: {Url}", user.Email, verificationUrl);
+        }
+
         return Results.Accepted(value: new AuthMessage("Account created. Check your email to verify it before signing in."));
     }
 
@@ -182,6 +197,8 @@ public static class AuthEndpoints
         UserManager<AppUser> users,
         WedphoDbContext db,
         HttpContext context,
+        IWebHostEnvironment env,
+        ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         var user = await users.FindByEmailAsync(input.Email.Trim());
@@ -199,6 +216,10 @@ public static class AuthEndpoints
                 CreatedAt = DateTime.UtcNow
             });
             await db.SaveChangesAsync(cancellationToken);
+            if (env.IsDevelopment())
+            {
+                loggerFactory.CreateLogger("Wedpho.Auth").LogInformation("DEV verification URL for {Email}: {Url}", user.Email, link);
+            }
         }
 
         return Results.Accepted(value: new AuthMessage("If that account needs verification, a new link will arrive shortly."));
@@ -209,6 +230,8 @@ public static class AuthEndpoints
         UserManager<AppUser> users,
         WedphoDbContext db,
         HttpContext context,
+        IWebHostEnvironment env,
+        ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         var user = await users.FindByEmailAsync(input.Email.Trim());
@@ -226,6 +249,10 @@ public static class AuthEndpoints
                 CreatedAt = DateTime.UtcNow
             });
             await db.SaveChangesAsync(cancellationToken);
+            if (env.IsDevelopment())
+            {
+                loggerFactory.CreateLogger("Wedpho.Auth").LogInformation("DEV reset URL for {Email}: {Url}", user.Email, link);
+            }
         }
 
         return Results.Accepted(value: new AuthMessage("If an eligible account exists, a password reset link will arrive shortly."));

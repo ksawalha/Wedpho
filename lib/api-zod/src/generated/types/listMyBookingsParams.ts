@@ -8,4 +8,6 @@
 
 export type ListMyBookingsParams = {
 status?: string;
+search?: string;
+eventDate?: Date;
 };

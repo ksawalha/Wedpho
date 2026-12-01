@@ -13,8 +13,11 @@ public static class AccountEndpoints
         account.MapGet("/me", GetMe);
         account.MapPatch("/me", UpdateMe);
         account.MapDelete("/me", DeleteMe);
+        account.MapGet("/me/export", ExportMyData);
 
         app.MapGet("/api/dashboard", GetDashboard).RequireAuthorization();
+        app.MapPatch("/api/notifications/{notificationId:int}/read", MarkNotificationRead).RequireAuthorization();
+        app.MapPost("/api/notifications/read-all", MarkAllNotificationsRead).RequireAuthorization();
         return app;
     }
 
@@ -83,9 +86,69 @@ public static class AccountEndpoints
         return Results.Ok(DtoMapper.Account(user));
     }
 
+    private static async Task<IResult> ExportMyData(
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var userId = EndpointAccess.UserId(principal);
+        if (userId is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var user = await db.Users.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.Id == userId, cancellationToken);
+        if (user is null)
+        {
+            return Results.NotFound();
+        }
+
+        var photographer = await db.Photographers.AsNoTracking()
+            .Include(item => item.Packages)
+            .Include(item => item.PrintSizes)
+            .SingleOrDefaultAsync(item => item.UserId == user.Id, cancellationToken);
+
+        var bookings = await db.Bookings.AsNoTracking()
+            .Include(item => item.Photographer)
+            .Include(item => item.Quote)
+            .Where(item => item.CoupleUserId == user.Id || (photographer != null && item.PhotographerId == photographer.Id))
+            .OrderByDescending(item => item.RequestTime)
+            .Select(item => new
+            {
+                item.Id,
+                item.RequestType,
+                EventDate = item.EventDate.ToString("yyyy-MM-dd"),
+                item.Locations,
+                item.Services,
+                item.EstimatedHours,
+                item.Status,
+                QuotePriceJod = item.Quote != null ? (decimal?)item.Quote.QuotePriceJod : null
+            })
+            .ToListAsync(cancellationToken);
+
+        return Results.Ok(new
+        {
+            ExportedAtUtc = DateTime.UtcNow,
+            Account = DtoMapper.Account(user),
+            ConsentUpdatedAt = user.ConsentUpdatedAt,
+            PhotographerProfile = photographer is null ? null : new
+            {
+                photographer.Id,
+                photographer.StudioName,
+                photographer.Bio,
+                photographer.YearsExperience,
+                photographer.AreasCovered,
+                photographer.Services,
+                photographer.ShootingStyles,
+                photographer.ApprovalStatus
+            },
+            Bookings = bookings
+        });
+    }
+
     private static async Task<IResult> DeleteMe(
         System.Security.Claims.ClaimsPrincipal principal,
-        UserManager<AppUser> users,
         SignInManager<AppUser> signInManager,
         WedphoDbContext db,
         CancellationToken cancellationToken)
@@ -102,8 +165,6 @@ public static class AccountEndpoints
             return Results.NoContent();
         }
 
-        // Keep non-identifying booking history intact, while removing profile,
-        // credentials, contact details and consent from the live account.
         user.UserName = $"deleted-{Guid.NewGuid():N}@wedpho.invalid";
         user.NormalizedUserName = user.UserName.ToUpperInvariant();
         user.Email = user.UserName;
@@ -160,7 +221,9 @@ public static class AccountEndpoints
             .AsNoTracking()
             .Include(item => item.Photographer)
             .Include(item => item.Couple)
+            .Include(item => item.Package)
             .Include(item => item.Quote)
+            .Include(item => item.Review)
             .Where(item => item.CoupleUserId == user.Id);
 
         if (user.Role == "Photographer")
@@ -173,7 +236,9 @@ public static class AccountEndpoints
                 ? db.Bookings.AsNoTracking()
                     .Include(item => item.Photographer)
                     .Include(item => item.Couple)
+                    .Include(item => item.Package)
                     .Include(item => item.Quote)
+                    .Include(item => item.Review)
                     .Where(item => item.PhotographerId == profileId.Value)
                 : bookings.Where(_ => false);
         }
@@ -182,7 +247,9 @@ public static class AccountEndpoints
             bookings = db.Bookings.AsNoTracking()
                 .Include(item => item.Photographer)
                 .Include(item => item.Couple)
-                .Include(item => item.Quote);
+                .Include(item => item.Package)
+                .Include(item => item.Quote)
+                .Include(item => item.Review);
         }
 
         var allBookings = await bookings
@@ -192,13 +259,14 @@ public static class AccountEndpoints
         var notifications = await db.Notifications.AsNoTracking()
             .Where(item => item.UserId == user.Id)
             .OrderByDescending(item => item.CreatedAt)
-            .Take(10)
+            .Take(15)
             .Select(item => new NotificationDto(
                 item.Id,
                 item.Title,
                 item.Message,
                 item.CreatedAt,
-                item.IsRead))
+                item.IsRead,
+                item.Link))
             .ToListAsync(cancellationToken);
 
         return Results.Ok(new DashboardDto(
@@ -208,5 +276,50 @@ public static class AccountEndpoints
             allBookings.Count(item => item.Status == "Completed"),
             notifications,
             allBookings.Select(DtoMapper.Booking).ToArray()));
+    }
+
+    private static async Task<IResult> MarkNotificationRead(
+        int notificationId,
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var userId = EndpointAccess.UserId(principal);
+        if (userId is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var notification = await db.Notifications
+            .SingleOrDefaultAsync(item => item.Id == notificationId && item.UserId == userId, cancellationToken);
+        if (notification is null)
+        {
+            return Results.NotFound();
+        }
+        notification.IsRead = true;
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> MarkAllNotificationsRead(
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var userId = EndpointAccess.UserId(principal);
+        if (userId is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var unread = await db.Notifications
+            .Where(item => item.UserId == userId && !item.IsRead)
+            .ToListAsync(cancellationToken);
+        foreach (var item in unread)
+        {
+            item.IsRead = true;
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.NoContent();
     }
 }

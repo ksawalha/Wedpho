@@ -47,6 +47,9 @@ paths:
           name: service
           schema: { type: string }
         - in: query
+          name: area
+          schema: { type: string }
+        - in: query
           name: eventDate
           schema: { type: string, format: date }
         - in: query
@@ -254,6 +257,35 @@ paths:
       summary: Delete account and related personal data
       responses:
         "204": { description: Account deleted }
+  /account/me/export:
+    get:
+      operationId: exportMyData
+      tags: [account]
+      summary: Export personal profile and booking data
+      responses:
+        "200":
+          description: Exported account data
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /notifications/{notificationId}/read:
+    patch:
+      operationId: markNotificationRead
+      tags: [account]
+      summary: Mark a notification as read
+      parameters:
+        - $ref: "#/components/parameters/NotificationId"
+      responses:
+        "204": { description: Notification marked read }
+  /notifications/read-all:
+    post:
+      operationId: markAllNotificationsRead
+      tags: [account]
+      summary: Mark all notifications as read
+      responses:
+        "204": { description: All notifications marked read }
   /dashboard:
     get:
       operationId: getDashboard
@@ -382,6 +414,113 @@ paths:
         - $ref: "#/components/parameters/DateId"
       responses:
         "204": { description: Date reopened }
+  /photographer/portfolio/upload-url:
+    post:
+      operationId: requestPortfolioUpload
+      tags: [photographer]
+      summary: Request upload ticket for a portfolio photo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PhotoUploadInput" }
+      responses:
+        "200":
+          description: Upload ticket
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PhotoUploadTicket" }
+  /photographer/portfolio:
+    post:
+      operationId: createPortfolioPhoto
+      tags: [photographer]
+      summary: Register uploaded portfolio photo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PortfolioPhotoCreateInput" }
+      responses:
+        "201":
+          description: Created portfolio photo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortfolioPhoto" }
+  /photographer/portfolio/reorder:
+    post:
+      operationId: reorderPortfolioPhotos
+      tags: [photographer]
+      summary: Reorder portfolio photos
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PortfolioReorderInput" }
+      responses:
+        "204": { description: Reordered }
+  /photographer/portfolio/{photoId}:
+    patch:
+      operationId: updatePortfolioPhoto
+      tags: [photographer]
+      summary: Update portfolio photo album or sort order
+      parameters:
+        - $ref: "#/components/parameters/PhotoId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PortfolioPhotoUpdateInput" }
+      responses:
+        "200":
+          description: Updated portfolio photo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortfolioPhoto" }
+    delete:
+      operationId: deletePortfolioPhoto
+      tags: [photographer]
+      summary: Delete a portfolio photo
+      parameters:
+        - $ref: "#/components/parameters/PhotoId"
+      responses:
+        "204": { description: Deleted }
+  /photographer/print-sizes:
+    get:
+      operationId: listMyPrintSizes
+      tags: [photographer]
+      summary: List offered print sizes
+      responses:
+        "200":
+          description: Print sizes
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PrintSize" }
+    post:
+      operationId: createPrintSize
+      tags: [photographer]
+      summary: Add an offered print size
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PrintSizeInput" }
+      responses:
+        "201":
+          description: Created print size
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrintSize" }
+  /photographer/print-sizes/{printSizeId}:
+    delete:
+      operationId: deletePrintSize
+      tags: [photographer]
+      summary: Delete an offered print size
+      parameters:
+        - $ref: "#/components/parameters/PrintSizeId"
+      responses:
+        "204": { description: Deleted }
   /bookings:
     get:
       operationId: listMyBookings
@@ -391,6 +530,12 @@ paths:
         - in: query
           name: status
           schema: { type: string }
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: eventDate
+          schema: { type: string, format: date }
       responses:
         "200":
           description: Bookings for the signed-in user's role
@@ -462,6 +607,19 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/Photo" }
+  /bookings/{bookingId}/photos/archive:
+    get:
+      operationId: downloadBookingPhotosArchive
+      tags: [photo delivery]
+      summary: Download all delivered photos as a ZIP archive
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      responses:
+        "200":
+          description: Original-quality ZIP archive
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
   /bookings/{bookingId}/photos/upload-url:
     post:
       operationId: requestPhotoUpload
@@ -717,8 +875,71 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/AuditEntry" }
+  /admin/users:
+    get:
+      operationId: listAdminUsers
+      tags: [admin]
+      summary: List platform users for administration
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: role
+          schema: { type: string }
+      responses:
+        "200":
+          description: User list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AdminUser" }
+  /admin/breach-affected-users:
+    get:
+      operationId: listBreachAffectedUsers
+      tags: [admin]
+      summary: List users affected by a security incident (PDPL Art. 17)
+      parameters:
+        - in: query
+          name: role
+          schema: { type: string }
+      responses:
+        "200":
+          description: Affected users
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/BreachAffectedUser" }
+  /admin/breach-notify:
+    post:
+      operationId: notifyBreachAffectedUsers
+      tags: [admin]
+      summary: Queue 24-hour PDPL data breach notification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BreachNotifyInput" }
+      responses:
+        "200":
+          description: Notification summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BreachNotifyResult" }
 components:
   parameters:
+    NotificationId:
+      in: path
+      name: notificationId
+      required: true
+      schema: { type: integer }
+    PrintSizeId:
+      in: path
+      name: printSizeId
+      required: true
+      schema: { type: integer }
     PhotographerId:
       in: path
       name: photographerId
@@ -878,6 +1099,9 @@ components:
             contactDetails: { type: ["string", "null"] }
             approvalStatus: { type: string, enum: [Pending, Approved, Rejected] }
             rejectionReason: { type: ["string", "null"] }
+            existingWorkLinks:
+              type: array
+              items: { type: string }
             portfolioPhotos:
               type: array
               items: { $ref: "#/components/schemas/PortfolioPhoto" }
@@ -907,7 +1131,33 @@ components:
         previewUrl: { type: ["string", "null"] }
         album: { type: string }
         sortOrder: { type: integer }
+        fileName: { type: string }
       required: [id, objectKey, album, sortOrder]
+    PortfolioPhotoCreateInput:
+      type: object
+      properties:
+        objectKey: { type: string }
+        fileName: { type: string }
+        album: { type: string }
+        sortOrder: { type: integer }
+      required: [objectKey, fileName, album, sortOrder]
+    PortfolioPhotoUpdateInput:
+      type: object
+      properties:
+        album: { type: ["string", "null"] }
+        sortOrder: { type: ["integer", "null"] }
+    PortfolioReorderInput:
+      type: object
+      properties:
+        photoIds:
+          type: array
+          items: { type: integer }
+      required: [photoIds]
+    PrintSizeInput:
+      type: object
+      properties:
+        label: { type: string, minLength: 1, maxLength: 64 }
+      required: [label]
     Package:
       type: object
       properties:
@@ -955,7 +1205,10 @@ components:
         photographerId: { type: integer }
         photographerName: { type: string }
         coupleNames: { type: string }
+        coupleEmail: { type: ["string", "null"] }
+        couplePhone: { type: ["string", "null"] }
         packageId: { type: ["integer", "null"] }
+        packageName: { type: ["string", "null"] }
         requestType: { type: string, enum: [Package, Custom] }
         eventDate: { type: string, format: date }
         locations: { type: array, items: { type: string } }
@@ -972,6 +1225,8 @@ components:
         quotePriceJod: { type: ["number", "null"] }
         quoteConditions: { type: ["string", "null"] }
         photosDelivered: { type: boolean }
+        quoteAccepted: { type: boolean }
+        hasReview: { type: boolean }
       required: [id, coupleUserId, photographerId, photographerName, coupleNames, requestType, eventDate, locations, receptionIncluded, services, estimatedHours, requestTime, reminderSent, secondBookingConfirmed, status, photosDelivered]
     BookingInput:
       type: object
@@ -989,7 +1244,7 @@ components:
     BookingAction:
       type: object
       properties:
-        action: { type: string, enum: [quote, accept-package, accept-quote, decline, withdraw, cancel, complete] }
+        action: { type: string, enum: [quote, accept-package, accept-quote, confirm-second-booking, reject-second-booking, decline, withdraw, cancel, deliver-photos, complete] }
         quotePriceJod: { type: number, minimum: 0.01 }
         quoteConditions: { type: string, maxLength: 2000 }
         cancelReason: { type: string, minLength: 1, maxLength: 500 }
@@ -1125,6 +1380,7 @@ components:
         message: { type: string }
         createdAt: { type: string, format: date-time }
         read: { type: boolean }
+        link: { type: ["string", "null"] }
       required: [id, title, message, createdAt, read]
     AdminDashboard:
       type: object
@@ -1135,6 +1391,8 @@ components:
         confirmedBookings: { type: integer }
         completedBookings: { type: integer }
         reportedReviews: { type: integer }
+        couples: { type: integer }
+        blockedUsers: { type: integer }
       required: [photographers, pendingPhotographers, requests, confirmedBookings, completedBookings, reportedReviews]
     PhotographerDecision:
       type: object
@@ -1157,4 +1415,45 @@ components:
         target: { type: string }
         actionTime: { type: string, format: date-time }
       required: [id, adminName, action, target, actionTime]
+    AdminUser:
+      type: object
+      properties:
+        id: { type: integer }
+        fullName: { type: string }
+        email: { type: string }
+        phone: { type: ["string", "null"] }
+        role: { type: string }
+        emailConfirmed: { type: boolean }
+        isBlocked: { type: boolean }
+        blockReason: { type: ["string", "null"] }
+        consentGiven: { type: boolean }
+        photographerApprovalStatus: { type: ["string", "null"] }
+      required: [id, fullName, email, role, emailConfirmed, isBlocked, consentGiven]
+    BreachAffectedUser:
+      type: object
+      properties:
+        id: { type: integer }
+        fullName: { type: string }
+        email: { type: string }
+        phone: { type: ["string", "null"] }
+        role: { type: string }
+        consentGiven: { type: boolean }
+      required: [id, fullName, email, role, consentGiven]
+    BreachNotifyInput:
+      type: object
+      properties:
+        incidentSummary: { type: string }
+        recommendedAction: { type: string }
+        userIds:
+          type: ["array", "null"]
+          items: { type: integer }
+        confirm: { type: boolean }
+      required: [incidentSummary, recommendedAction, confirm]
+    BreachNotifyResult:
+      type: object
+      properties:
+        notifiedCount: { type: integer }
+        recordedAt: { type: string, format: date-time }
+        message: { type: string }
+      required: [notifiedCount, recordedAt, message]
 

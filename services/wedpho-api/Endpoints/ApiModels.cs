@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations;
 using Wedpho.Api.Domain;
 
 namespace Wedpho.Api.Endpoints;
@@ -75,6 +74,7 @@ public sealed record PhotographerProfileDto(
     string? ContactDetails,
     string ApprovalStatus,
     string? RejectionReason,
+    IReadOnlyList<string> ExistingWorkLinks,
     IReadOnlyList<PortfolioPhotoDto> PortfolioPhotos,
     IReadOnlyList<PackageDto> Packages,
     IReadOnlyList<PrintSizeDto> PrintSizes);
@@ -94,7 +94,20 @@ public sealed record PortfolioPhotoDto(
     string ObjectKey,
     string? PreviewUrl,
     string Album,
+    int SortOrder,
+    string FileName = "");
+
+public sealed record PortfolioPhotoCreateInput(
+    string ObjectKey,
+    string FileName,
+    string Album,
     int SortOrder);
+
+public sealed record PortfolioPhotoUpdateInput(
+    string? Album,
+    int? SortOrder);
+
+public sealed record PortfolioReorderInput(IReadOnlyList<int> PhotoIds);
 
 public sealed record PackageDto(
     int Id,
@@ -112,6 +125,7 @@ public sealed record PackageInput(
     string PriceType);
 
 public sealed record PrintSizeDto(int Id, string Label);
+public sealed record PrintSizeInput(string Label);
 public sealed record AvailabilityDayDto(int? Id, DateOnly Date, bool Available, string? Reason);
 public sealed record UnavailableDateInput(DateOnly Date, string? Reason);
 
@@ -140,7 +154,10 @@ public sealed record BookingDto(
     int PhotographerId,
     string PhotographerName,
     string CoupleNames,
+    string? CoupleEmail,
+    string? CouplePhone,
     int? PackageId,
+    string? PackageName,
     string RequestType,
     DateOnly EventDate,
     IReadOnlyList<string> Locations,
@@ -157,7 +174,8 @@ public sealed record BookingDto(
     decimal? QuotePriceJod,
     string? QuoteConditions,
     bool PhotosDelivered,
-    bool QuoteAccepted = false);
+    bool QuoteAccepted = false,
+    bool HasReview = false);
 
 public sealed record PhotoDto(
     int Id,
@@ -211,7 +229,8 @@ public sealed record NotificationDto(
     string Title,
     string Message,
     DateTime CreatedAt,
-    bool Read);
+    bool Read,
+    string? Link = null);
 
 public sealed record DashboardDto(
     string Role,
@@ -227,11 +246,44 @@ public sealed record AdminDashboardDto(
     int Requests,
     int ConfirmedBookings,
     int CompletedBookings,
-    int ReportedReviews);
+    int ReportedReviews,
+    int Couples = 0,
+    int BlockedUsers = 0);
 
 public sealed record PhotographerDecisionInput(string Decision, string? Reason);
 public sealed record UserBlockInput(string Reason, bool Confirm);
 public sealed record AuditEntryDto(int Id, string AdminName, string Action, string Target, DateTime ActionTime);
+
+public sealed record AdminUserDto(
+    int Id,
+    string FullName,
+    string Email,
+    string? Phone,
+    string Role,
+    bool EmailConfirmed,
+    bool IsBlocked,
+    string? BlockReason,
+    bool ConsentGiven,
+    string? PhotographerApprovalStatus);
+
+public sealed record BreachAffectedUserDto(
+    int Id,
+    string FullName,
+    string Email,
+    string? Phone,
+    string Role,
+    bool ConsentGiven);
+
+public sealed record BreachNotifyInput(
+    string IncidentSummary,
+    string RecommendedAction,
+    IReadOnlyList<int>? UserIds,
+    bool Confirm);
+
+public sealed record BreachNotifyResultDto(
+    int NotifiedCount,
+    DateTime RecordedAt,
+    string Message);
 
 public static class DtoMapper
 {
@@ -256,7 +308,7 @@ public static class DtoMapper
             review.Id,
             review.BookingId,
             review.Booking.PhotographerId,
-            review.Booking.Couple.FullName,
+            review.Booking.Couple.CoupleNames ?? review.Booking.Couple.FullName,
             review.Rating,
             review.Comment,
             review.ReviewDate,
@@ -271,7 +323,10 @@ public static class DtoMapper
             booking.PhotographerId,
             booking.Photographer.StudioName,
             booking.Couple.CoupleNames ?? booking.Couple.FullName,
+            booking.Couple.Email,
+            booking.Couple.PhoneNumber,
             booking.PackageId,
+            booking.Package?.Name,
             booking.RequestType,
             DateOnly.FromDateTime(booking.EventDate),
             booking.Locations,
@@ -288,7 +343,8 @@ public static class DtoMapper
             booking.Quote?.QuotePriceJod,
             booking.Quote?.Conditions,
             booking.PhotosDelivered,
-            booking.QuoteAccepted);
+            booking.QuoteAccepted,
+            booking.Review is not null);
 
     public static PrintOrderDto PrintOrder(PrintOrder order) =>
         new(

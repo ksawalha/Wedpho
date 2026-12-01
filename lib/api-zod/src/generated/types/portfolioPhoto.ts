@@ -13,4 +13,5 @@ export interface PortfolioPhoto {
   previewUrl?: string | null;
   album: string;
   sortOrder: number;
+  fileName?: string;
 }

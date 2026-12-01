@@ -20,6 +20,7 @@ public static class DiscoveryEndpoints
         string? search,
         string? style,
         string? service,
+        string? area,
         DateOnly? eventDate,
         decimal? minPrice,
         decimal? maxPrice,
@@ -32,7 +33,7 @@ public static class DiscoveryEndpoints
     {
         var candidates = await db.Photographers.AsNoTracking()
             .Include(item => item.User)
-            .Include(item => item.Packages)
+            .Include(item => item.Packages.Where(pkg => pkg.IsActive))
             .Include(item => item.PortfolioPhotos.OrderBy(photo => photo.SortOrder))
             .Where(item => item.ApprovalStatus == "Approved" && !item.User.IsBlocked)
             .Take(100)
@@ -69,11 +70,14 @@ public static class DiscoveryEndpoints
         foreach (var profile in candidates)
         {
             var rating = ratings.GetValueOrDefault(profile.Id);
-            var price = profile.Packages.Count == 0
-                ? null
-                : profile.Packages.Min(item => item.PriceJod);
+            var activePackages = profile.Packages.Where(item => item.IsActive).ToList();
+            var price = activePackages.Count == 0
+                ? (decimal?)null
+                : activePackages.Min(item => item.PriceJod);
+
             if (!MatchesText(profile.StudioName, search)
                 && !MatchesText(profile.Bio, search)
+                && !profile.AreasCovered.Any(value => MatchesText(value, search))
                 && !profile.Services.Any(value => MatchesText(value, search))
                 && !profile.ShootingStyles.Any(value => MatchesText(value, search)))
             {
@@ -86,6 +90,11 @@ public static class DiscoveryEndpoints
             }
             if (!string.IsNullOrWhiteSpace(service)
                 && !profile.Services.Any(value => value.Contains(service, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+            if (!string.IsNullOrWhiteSpace(area)
+                && !profile.AreasCovered.Any(value => value.Contains(area, StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }
@@ -114,8 +123,7 @@ public static class DiscoveryEndpoints
             var confirmedMatches = await db.Bookings.AsNoTracking()
                 .Where(item => ids.Contains(item.PhotographerId)
                     && item.EventDate == target
-                    && item.Status == "Confirmed"
-                    && !item.SecondBookingConfirmed)
+                    && item.Status == "Confirmed")
                 .Select(item => item.PhotographerId)
                 .ToListAsync(cancellationToken);
             var unavailable = dateMatches.Concat(confirmedMatches).ToHashSet();
@@ -136,7 +144,7 @@ public static class DiscoveryEndpoints
             var cover = item.Profile.PortfolioPhotos.FirstOrDefault();
             var url = cover is null
                 ? null
-                : await storage.CreateDownloadUrlAsync(cover.ObjectKey, context, cancellationToken);
+                : await storage.CreateDownloadUrlAsync(cover.ObjectKey, context, cancellationToken, inlinePreview: true);
             response.Add(new PhotographerCardDto(
                 item.Profile.Id,
                 item.Profile.StudioName,
@@ -166,7 +174,7 @@ public static class DiscoveryEndpoints
         var profile = await db.Photographers.AsNoTracking()
             .Include(item => item.User)
             .Include(item => item.PortfolioPhotos.OrderBy(photo => photo.SortOrder))
-            .Include(item => item.Packages.OrderBy(package => package.PriceJod))
+            .Include(item => item.Packages.Where(package => package.IsActive).OrderBy(package => package.PriceJod))
             .Include(item => item.PrintSizes.OrderBy(size => size.Label))
             .SingleOrDefaultAsync(item => item.Id == photographerId
                 && item.ApprovalStatus == "Approved"
@@ -259,17 +267,19 @@ public static class DiscoveryEndpoints
             portfolio.Add(new PortfolioPhotoDto(
                 photo.Id,
                 photo.ObjectKey,
-                await storage.CreateDownloadUrlAsync(photo.ObjectKey, context, cancellationToken),
+                await storage.CreateDownloadUrlAsync(photo.ObjectKey, context, cancellationToken, inlinePreview: true),
                 photo.Album,
-                photo.SortOrder));
+                photo.SortOrder,
+                photo.FileName));
         }
         var cover = profile.PortfolioPhotos.OrderBy(item => item.SortOrder).FirstOrDefault();
         var coverUrl = cover is null
             ? null
-            : await storage.CreateDownloadUrlAsync(cover.ObjectKey, context, cancellationToken);
-        var startingPrice = profile.Packages.Count == 0
-            ? null
-            : profile.Packages.Min(item => item.PriceJod);
+            : await storage.CreateDownloadUrlAsync(cover.ObjectKey, context, cancellationToken, inlinePreview: true);
+        var activePackages = profile.Packages.Where(item => item.IsActive).OrderBy(item => item.PriceJod).ToList();
+        var startingPrice = activePackages.Count == 0
+            ? (decimal?)null
+            : activePackages.Min(item => item.PriceJod);
 
         return new PhotographerProfileDto(
             profile.Id,
@@ -289,9 +299,10 @@ public static class DiscoveryEndpoints
             profile.ContactDetails,
             profile.ApprovalStatus,
             profile.RejectionReason,
+            profile.ExistingWorkLinks,
             portfolio,
-            profile.Packages.Select(DtoMapper.Package).ToArray(),
-            profile.PrintSizes.Select(item => new PrintSizeDto(item.Id, item.Label)).ToArray());
+            activePackages.Select(DtoMapper.Package).ToArray(),
+            profile.PrintSizes.OrderBy(item => item.Label).Select(item => new PrintSizeDto(item.Id, item.Label)).ToArray());
     }
 
     private static bool MatchesText(string value, string? term) =>

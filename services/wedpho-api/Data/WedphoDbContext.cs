@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Wedpho.Api.Domain;
 
@@ -39,17 +40,35 @@ public sealed class WedphoDbContext
         builder.Entity<IdentityRoleClaim<int>>().ToTable("RoleClaims");
         builder.Entity<IdentityUserToken<int>>().ToTable("UserTokens");
 
+        var isMySql = Database.IsMySql();
         var listConverter = new ValueConverter<List<string>, string>(
             values => JsonValueConverters.SerializeList(values),
             value => JsonValueConverters.DeserializeList(value));
+        var listComparer = new ValueComparer<List<string>>(
+            (left, right) => ReferenceEquals(left, right) || (left != null && right != null && left.SequenceEqual(right)),
+            list => list.Aggregate(0, (hash, item) => HashCode.Combine(hash, item.GetHashCode())),
+            list => list.ToList());
 
         builder.Entity<Photographer>(entity =>
         {
             entity.HasIndex(x => x.UserId).IsUnique();
-            entity.Property(x => x.AreasCovered).HasConversion(listConverter).HasColumnType("json");
-            entity.Property(x => x.Services).HasConversion(listConverter).HasColumnType("json");
-            entity.Property(x => x.ShootingStyles).HasConversion(listConverter).HasColumnType("json");
-            entity.Property(x => x.ExistingWorkLinks).HasConversion(listConverter).HasColumnType("json");
+            var areas = entity.Property(x => x.AreasCovered).HasConversion(listConverter);
+            areas.Metadata.SetValueComparer(listComparer);
+            var services = entity.Property(x => x.Services).HasConversion(listConverter);
+            services.Metadata.SetValueComparer(listComparer);
+            var styles = entity.Property(x => x.ShootingStyles).HasConversion(listConverter);
+            styles.Metadata.SetValueComparer(listComparer);
+            var links = entity.Property(x => x.ExistingWorkLinks).HasConversion(listConverter);
+            links.Metadata.SetValueComparer(listComparer);
+
+            if (isMySql)
+            {
+                areas.HasColumnType("json");
+                services.HasColumnType("json");
+                styles.HasColumnType("json");
+                links.HasColumnType("json");
+            }
+
             entity.HasOne(x => x.User).WithOne(x => x.Photographer)
                 .HasForeignKey<Photographer>(x => x.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
@@ -57,26 +76,39 @@ public sealed class WedphoDbContext
 
         builder.Entity<UnavailableDate>()
             .HasIndex(x => new { x.PhotographerId, x.Date }).IsUnique();
-        builder.Entity<Package>()
-            .Property(x => x.Inclusions).HasConversion(listConverter).HasColumnType("json");
-        builder.Entity<Package>().Property(x => x.PriceJod).HasPrecision(12, 3);
-        builder.Entity<Booking>()
-            .Property(x => x.Locations).HasConversion(listConverter).HasColumnType("json");
-        builder.Entity<Booking>()
-            .Property(x => x.Services).HasConversion(listConverter).HasColumnType("json");
-        builder.Entity<Booking>().Property(x => x.EventDate).HasColumnType("date");
-        builder.Entity<Booking>().Property(x => x.EstimatedHours).HasPrecision(5, 2);
-        builder.Entity<Booking>()
-            .HasIndex(x => new { x.PhotographerId, x.EventDate, x.Status });
-        builder.Entity<Booking>()
-            .HasOne(x => x.Couple).WithMany()
-            .HasForeignKey(x => x.CoupleUserId).OnDelete(DeleteBehavior.Restrict);
-        builder.Entity<Booking>()
-            .HasOne(x => x.Photographer).WithMany()
-            .HasForeignKey(x => x.PhotographerId).OnDelete(DeleteBehavior.Restrict);
-        builder.Entity<Booking>()
-            .HasOne(x => x.Package).WithMany()
-            .HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.SetNull);
+
+        builder.Entity<Package>(entity =>
+        {
+            var inclusions = entity.Property(x => x.Inclusions).HasConversion(listConverter);
+            inclusions.Metadata.SetValueComparer(listComparer);
+            if (isMySql)
+            {
+                inclusions.HasColumnType("json");
+            }
+            entity.Property(x => x.PriceJod).HasPrecision(12, 3);
+        });
+
+        builder.Entity<Booking>(entity =>
+        {
+            var locations = entity.Property(x => x.Locations).HasConversion(listConverter);
+            locations.Metadata.SetValueComparer(listComparer);
+            var services = entity.Property(x => x.Services).HasConversion(listConverter);
+            services.Metadata.SetValueComparer(listComparer);
+            if (isMySql)
+            {
+                locations.HasColumnType("json");
+                services.HasColumnType("json");
+                entity.Property(x => x.EventDate).HasColumnType("date");
+            }
+            entity.Property(x => x.EstimatedHours).HasPrecision(5, 2);
+            entity.HasIndex(x => new { x.PhotographerId, x.EventDate, x.Status });
+            entity.HasOne(x => x.Couple).WithMany()
+                .HasForeignKey(x => x.CoupleUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Photographer).WithMany()
+                .HasForeignKey(x => x.PhotographerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Package).WithMany()
+                .HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.SetNull);
+        });
 
         builder.Entity<Quote>()
             .HasIndex(x => x.BookingId).IsUnique();
@@ -85,14 +117,21 @@ public sealed class WedphoDbContext
             .HasOne(x => x.Booking).WithOne(x => x.Quote)
             .HasForeignKey<Quote>(x => x.BookingId)
             .OnDelete(DeleteBehavior.Cascade);
+
         builder.Entity<Photo>().HasIndex(x => new { x.BookingId, x.ObjectKey }).IsUnique();
-        builder.Entity<Photo>().Property(x => x.SizeBytes).HasColumnType("bigint");
+        if (isMySql)
+        {
+            builder.Entity<Photo>().Property(x => x.SizeBytes).HasColumnType("bigint");
+            builder.Entity<EmailOutbox>().Property(x => x.HtmlBody).HasColumnType("longtext");
+        }
+
         builder.Entity<Review>()
             .HasIndex(x => x.BookingId).IsUnique();
         builder.Entity<Review>()
             .HasOne(x => x.Booking).WithOne(x => x.Review)
             .HasForeignKey<Review>(x => x.BookingId)
             .OnDelete(DeleteBehavior.Cascade);
+
         builder.Entity<PrintOrderItem>()
             .HasOne(x => x.PrintOrder).WithMany(x => x.Items)
             .HasForeignKey(x => x.PrintOrderId).OnDelete(DeleteBehavior.Cascade);
@@ -102,6 +141,7 @@ public sealed class WedphoDbContext
         builder.Entity<PrintOrderItem>()
             .HasOne(x => x.PrintSize).WithMany()
             .HasForeignKey(x => x.PrintSizeId).OnDelete(DeleteBehavior.Restrict);
+
         builder.Entity<AuditLog>()
             .HasOne(x => x.AdminUser).WithMany()
             .HasForeignKey(x => x.AdminUserId).OnDelete(DeleteBehavior.Restrict);
@@ -109,6 +149,5 @@ public sealed class WedphoDbContext
             .HasOne(x => x.User).WithMany()
             .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<EmailOutbox>().HasIndex(x => new { x.SentAt, x.CreatedAt });
-        builder.Entity<EmailOutbox>().Property(x => x.HtmlBody).HasColumnType("longtext");
     }
 }

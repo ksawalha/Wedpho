@@ -16,23 +16,48 @@ public interface IPhotoStorage
         long sizeBytes,
         HttpContext context,
         CancellationToken cancellationToken);
-    Task<string?> CreateDownloadUrlAsync(string objectKey, HttpContext context, CancellationToken cancellationToken);
+    Task<string?> CreateDownloadUrlAsync(
+        string objectKey,
+        HttpContext context,
+        CancellationToken cancellationToken,
+        bool inlinePreview = false,
+        string? contentType = null);
     Task<bool> ExistsAsync(string objectKey, CancellationToken cancellationToken);
     Task CopyToAsync(string objectKey, Stream destination, CancellationToken cancellationToken);
+    Task DeleteAsync(string objectKey, CancellationToken cancellationToken);
+    Task SaveDirectAsync(string objectKey, byte[] content, CancellationToken cancellationToken);
+    Task<ResumableUploadSession> InitResumableAsync(
+        string prefix,
+        string fileName,
+        string contentType,
+        long totalSizeBytes,
+        CancellationToken cancellationToken);
+    Task<ResumableUploadStatus> GetResumableStatusAsync(string sessionId, CancellationToken cancellationToken);
+    Task<ResumableUploadStatus> AppendResumableChunkAsync(
+        string sessionId,
+        long offset,
+        Stream chunkStream,
+        CancellationToken cancellationToken);
+    Task<string> CompleteResumableAsync(string sessionId, CancellationToken cancellationToken);
     Task SaveLocalUploadAsync(string token, Stream body, long? contentLength, CancellationToken cancellationToken);
     Task ServeLocalUploadAsync(string token, HttpContext context, CancellationToken cancellationToken);
 }
 
+public sealed record ResumableUploadSession(string SessionId, string ObjectKey, int ChunkSizeBytes, DateTime ExpiresAt);
+public sealed record ResumableUploadStatus(string SessionId, string ObjectKey, long UploadedBytes, long TotalSizeBytes, bool Completed);
+
 public sealed class PhotoStorage : IPhotoStorage, IDisposable
 {
     private const long MaximumPhotoSizeBytes = 104_857_600;
-    private static readonly TimeSpan TicketLifetime = TimeSpan.FromMinutes(15);
-    private readonly IConfiguration _configuration;
+    private const int DefaultChunkSizeBytes = 2 * 1024 * 1024;
+    private static readonly TimeSpan TicketLifetime = TimeSpan.FromMinutes(30);
     private readonly IWebHostEnvironment _environment;
     private readonly ILogger<PhotoStorage> _logger;
     private readonly ConcurrentDictionary<string, LocalTicket> _uploadTickets = new();
     private readonly ConcurrentDictionary<string, LocalTicket> _downloadTickets = new();
+    private readonly ConcurrentDictionary<string, ResumableSessionState> _resumableSessions = new();
     private readonly string _localRoot;
+    private readonly string _resumableRoot;
     private readonly IAmazonS3? _s3;
     private readonly string? _bucket;
 
@@ -41,11 +66,11 @@ public sealed class PhotoStorage : IPhotoStorage, IDisposable
         IWebHostEnvironment environment,
         ILogger<PhotoStorage> logger)
     {
-        _configuration = configuration;
         _environment = environment;
         _logger = logger;
         _localRoot = configuration["PHOTO_LOCAL_STORAGE_PATH"]
             ?? Path.Combine(Environment.CurrentDirectory, "App_Data", "private-uploads");
+        _resumableRoot = Path.Combine(Path.GetDirectoryName(_localRoot) ?? Environment.CurrentDirectory, "resumable-staging");
 
         var endpoint = configuration["OBJECT_STORAGE_ENDPOINT"];
         _bucket = configuration["OBJECT_STORAGE_BUCKET"];
@@ -72,7 +97,7 @@ public sealed class PhotoStorage : IPhotoStorage, IDisposable
 
     public bool IsConfigured => _s3 is not null || _environment.IsDevelopment();
 
-    public async Task<PhotoUploadTicket> CreateUploadTicketAsync(
+    public Task<PhotoUploadTicket> CreateUploadTicketAsync(
         string prefix,
         string fileName,
         string contentType,
@@ -81,23 +106,14 @@ public sealed class PhotoStorage : IPhotoStorage, IDisposable
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (sizeBytes is <= 0 or > MaximumPhotoSizeBytes)
-        {
-            throw new ArgumentOutOfRangeException(nameof(sizeBytes), "Images must be between 1 byte and 100 MB.");
-        }
-        if (!contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException("Only image files are accepted.", nameof(contentType));
-        }
+        ValidateImageRequest(fileName, contentType, sizeBytes);
         if (!IsConfigured)
         {
             throw new StorageConfigurationException(
                 "Private object storage is not configured. Set the DigitalOcean Spaces S3 endpoint, bucket, access key and secret key.");
         }
 
-        var safePrefix = string.Join('/', prefix.Split('/')
-            .Where(segment => !string.IsNullOrWhiteSpace(segment) && segment != "." && segment != ".."));
-        var key = $"{safePrefix}/{Guid.NewGuid():N}-{Path.GetFileName(fileName)}";
+        var key = BuildObjectKey(prefix, fileName);
         var expiresAt = DateTime.UtcNow.Add(TicketLifetime);
 
         if (_s3 is not null)
@@ -110,22 +126,24 @@ public sealed class PhotoStorage : IPhotoStorage, IDisposable
                 Expires = expiresAt,
                 ContentType = contentType
             };
-            return new PhotoUploadTicket(_s3.GetPreSignedURL(request), key, expiresAt);
+            return Task.FromResult(new PhotoUploadTicket(_s3.GetPreSignedURL(request), key, expiresAt));
         }
 
         var token = CreateToken();
-        _uploadTickets[token] = new LocalTicket(key, contentType, sizeBytes, fileName, expiresAt);
+        _uploadTickets[token] = new LocalTicket(key, contentType, sizeBytes, Path.GetFileName(fileName), expiresAt, false);
         var uploadUrl = $"/api/storage/local-upload/{token}";
-        return new PhotoUploadTicket(uploadUrl, key, expiresAt);
+        return Task.FromResult(new PhotoUploadTicket(uploadUrl, key, expiresAt));
     }
 
     public async Task<string?> CreateDownloadUrlAsync(
         string objectKey,
         HttpContext context,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool inlinePreview = false,
+        string? contentType = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var expiresAt = DateTime.UtcNow.AddMinutes(5);
+        var expiresAt = DateTime.UtcNow.AddMinutes(10);
         if (_s3 is not null)
         {
             var request = new GetPreSignedUrlRequest
@@ -148,12 +166,14 @@ public sealed class PhotoStorage : IPhotoStorage, IDisposable
         }
 
         var token = CreateToken();
+        var resolvedType = contentType ?? InferContentType(objectKey);
         _downloadTickets[token] = new LocalTicket(
             objectKey,
-            "application/octet-stream",
+            resolvedType,
             0,
             Path.GetFileName(objectKey),
-            expiresAt);
+            expiresAt,
+            inlinePreview);
         return $"/api/storage/local/{token}";
     }
 
@@ -200,6 +220,177 @@ public sealed class PhotoStorage : IPhotoStorage, IDisposable
             64 * 1024,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
         await file.CopyToAsync(destination, cancellationToken);
+    }
+
+    public async Task DeleteAsync(string objectKey, CancellationToken cancellationToken)
+    {
+        if (_s3 is not null)
+        {
+            await _s3.DeleteObjectAsync(_bucket, objectKey, cancellationToken);
+            return;
+        }
+
+        if (_environment.IsDevelopment())
+        {
+            var path = ResolveLocalPath(objectKey);
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    public async Task SaveDirectAsync(string objectKey, byte[] content, CancellationToken cancellationToken)
+    {
+        if (_s3 is not null)
+        {
+            using var stream = new MemoryStream(content);
+            await _s3.PutObjectAsync(new PutObjectRequest
+            {
+                BucketName = _bucket,
+                Key = objectKey,
+                InputStream = stream,
+                ContentType = InferContentType(objectKey)
+            }, cancellationToken);
+            return;
+        }
+
+        var path = ResolveLocalPath(objectKey);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllBytesAsync(path, content, cancellationToken);
+    }
+
+    public Task<ResumableUploadSession> InitResumableAsync(
+        string prefix,
+        string fileName,
+        string contentType,
+        long totalSizeBytes,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ValidateImageRequest(fileName, contentType, totalSizeBytes);
+        if (!IsConfigured)
+        {
+            throw new StorageConfigurationException("Private object storage is not configured.");
+        }
+
+        var sessionId = CreateToken();
+        var objectKey = BuildObjectKey(prefix, fileName);
+        var stagingPath = Path.Combine(_resumableRoot, $"{sessionId}.part");
+        Directory.CreateDirectory(_resumableRoot);
+        var expiresAt = DateTime.UtcNow.AddHours(6);
+
+        _resumableSessions[sessionId] = new ResumableSessionState(
+            sessionId,
+            objectKey,
+            Path.GetFileName(fileName),
+            contentType,
+            totalSizeBytes,
+            stagingPath,
+            expiresAt);
+
+        return Task.FromResult(new ResumableUploadSession(sessionId, objectKey, DefaultChunkSizeBytes, expiresAt));
+    }
+
+    public Task<ResumableUploadStatus> GetResumableStatusAsync(string sessionId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!_resumableSessions.TryGetValue(sessionId, out var session) || session.ExpiresAt <= DateTime.UtcNow)
+        {
+            throw new FileNotFoundException("Resumable upload session not found or expired.");
+        }
+
+        var currentLength = File.Exists(session.StagingPath) ? new FileInfo(session.StagingPath).Length : 0L;
+        return Task.FromResult(new ResumableUploadStatus(
+            session.SessionId,
+            session.ObjectKey,
+            currentLength,
+            session.TotalSizeBytes,
+            session.Completed));
+    }
+
+    public async Task<ResumableUploadStatus> AppendResumableChunkAsync(
+        string sessionId,
+        long offset,
+        Stream chunkStream,
+        CancellationToken cancellationToken)
+    {
+        if (!_resumableSessions.TryGetValue(sessionId, out var session) || session.ExpiresAt <= DateTime.UtcNow)
+        {
+            throw new FileNotFoundException("Resumable upload session not found or expired.");
+        }
+
+        Directory.CreateDirectory(_resumableRoot);
+        await using var stream = new FileStream(
+            session.StagingPath,
+            FileMode.OpenOrCreate,
+            FileAccess.ReadWrite,
+            FileShare.None,
+            64 * 1024,
+            FileOptions.Asynchronous);
+
+        if (offset < 0 || offset > stream.Length)
+        {
+            throw new InvalidDataException($"Unexpected chunk offset {offset}. Expected <= {stream.Length}.");
+        }
+
+        stream.Seek(offset, SeekOrigin.Begin);
+        await chunkStream.CopyToAsync(stream, cancellationToken);
+        await stream.FlushAsync(cancellationToken);
+
+        if (stream.Length > session.TotalSizeBytes)
+        {
+            throw new InvalidDataException("Uploaded bytes exceed declared file size.");
+        }
+
+        return new ResumableUploadStatus(
+            session.SessionId,
+            session.ObjectKey,
+            stream.Length,
+            session.TotalSizeBytes,
+            false);
+    }
+
+    public async Task<string> CompleteResumableAsync(string sessionId, CancellationToken cancellationToken)
+    {
+        if (!_resumableSessions.TryGetValue(sessionId, out var session) || session.ExpiresAt <= DateTime.UtcNow)
+        {
+            throw new FileNotFoundException("Resumable upload session not found or expired.");
+        }
+
+        if (!File.Exists(session.StagingPath))
+        {
+            throw new InvalidDataException("No uploaded data found for this session.");
+        }
+
+        var info = new FileInfo(session.StagingPath);
+        if (info.Length != session.TotalSizeBytes)
+        {
+            throw new InvalidDataException($"Upload is incomplete ({info.Length} of {session.TotalSizeBytes} bytes).");
+        }
+
+        if (_s3 is not null)
+        {
+            await using var readStream = File.OpenRead(session.StagingPath);
+            await _s3.PutObjectAsync(new PutObjectRequest
+            {
+                BucketName = _bucket,
+                Key = session.ObjectKey,
+                InputStream = readStream,
+                ContentType = session.ContentType
+            }, cancellationToken);
+            File.Delete(session.StagingPath);
+        }
+        else
+        {
+            var targetPath = ResolveLocalPath(session.ObjectKey);
+            Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
+            File.Move(session.StagingPath, targetPath, overwrite: true);
+        }
+
+        session.Completed = true;
+        _resumableSessions.TryRemove(sessionId, out _);
+        return session.ObjectKey;
     }
 
     public async Task SaveLocalUploadAsync(
@@ -293,13 +484,47 @@ public sealed class PhotoStorage : IPhotoStorage, IDisposable
             }
             context.Response.ContentType = ticket.ContentType;
             context.Response.Headers.CacheControl = "private, no-store";
-            context.Response.Headers.ContentDisposition = $"attachment; filename*=UTF-8''{Uri.EscapeDataString(ticket.FileName)}";
+            var disposition = ticket.InlinePreview ? "inline" : "attachment";
+            context.Response.Headers.ContentDisposition = $"{disposition}; filename*=UTF-8''{Uri.EscapeDataString(ticket.FileName)}";
             await context.Response.SendFileAsync(filePath, cancellationToken);
             return;
         }
 
         context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
     }
+
+    private static void ValidateImageRequest(string fileName, string contentType, long sizeBytes)
+    {
+        if (sizeBytes is <= 0 or > MaximumPhotoSizeBytes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sizeBytes), "Images must be between 1 byte and 100 MB.");
+        }
+        if (string.IsNullOrWhiteSpace(fileName) || fileName.Length > 255)
+        {
+            throw new ArgumentException("A valid file name is required.", nameof(fileName));
+        }
+        if (!contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("Only image files are accepted.", nameof(contentType));
+        }
+    }
+
+    private static string BuildObjectKey(string prefix, string fileName)
+    {
+        var safePrefix = string.Join('/', prefix.Split('/')
+            .Where(segment => !string.IsNullOrWhiteSpace(segment) && segment != "." && segment != ".."));
+        return $"{safePrefix}/{Guid.NewGuid():N}-{Path.GetFileName(fileName)}";
+    }
+
+    private static string InferContentType(string objectKey) =>
+        Path.GetExtension(objectKey).ToLowerInvariant() switch
+        {
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            ".gif" => "image/gif",
+            ".svg" => "image/svg+xml",
+            _ => "image/jpeg"
+        };
 
     private async Task<bool> LocalFileExistsAsync(string objectKey, CancellationToken cancellationToken)
     {
@@ -333,7 +558,27 @@ public sealed class PhotoStorage : IPhotoStorage, IDisposable
         string ContentType,
         long SizeBytes,
         string FileName,
-        DateTime ExpiresAt);
+        DateTime ExpiresAt,
+        bool InlinePreview);
+
+    private sealed class ResumableSessionState(
+        string sessionId,
+        string objectKey,
+        string fileName,
+        string contentType,
+        long totalSizeBytes,
+        string stagingPath,
+        DateTime expiresAt)
+    {
+        public string SessionId { get; } = sessionId;
+        public string ObjectKey { get; } = objectKey;
+        public string FileName { get; } = fileName;
+        public string ContentType { get; } = contentType;
+        public long TotalSizeBytes { get; } = totalSizeBytes;
+        public string StagingPath { get; } = stagingPath;
+        public DateTime ExpiresAt { get; } = expiresAt;
+        public bool Completed { get; set; }
+    }
 }
 
 public sealed class StorageConfigurationException(string message) : Exception(message);

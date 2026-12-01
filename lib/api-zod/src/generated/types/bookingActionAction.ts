@@ -13,8 +13,11 @@ export const BookingActionAction = {
   quote: 'quote',
   'accept-package': 'accept-package',
   'accept-quote': 'accept-quote',
+  'confirm-second-booking': 'confirm-second-booking',
+  'reject-second-booking': 'reject-second-booking',
   decline: 'decline',
   withdraw: 'withdraw',
   cancel: 'cancel',
+  'deliver-photos': 'deliver-photos',
   complete: 'complete',
 } as const;

@@ -18,6 +18,7 @@ export type PhotographerProfile = PhotographerCard & ({
   approvalStatus?: PhotographerProfileApprovalStatus;
   /** @nullable */
   rejectionReason?: string | null;
+  existingWorkLinks?: string[];
   portfolioPhotos?: PortfolioPhoto[];
   packages?: Package[];
   printSizes?: PrintSize[];

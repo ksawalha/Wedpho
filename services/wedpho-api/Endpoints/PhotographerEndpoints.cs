@@ -14,10 +14,18 @@ public static class PhotographerEndpoints
 
         photographer.MapGet("/profile", GetProfile);
         photographer.MapPut("/profile", UpdateProfile);
+        photographer.MapPost("/portfolio/upload-url", RequestPortfolioUpload);
+        photographer.MapPost("/portfolio", CreatePortfolioPhoto);
+        photographer.MapPatch("/portfolio/{photoId:int}", UpdatePortfolioPhoto);
+        photographer.MapPost("/portfolio/reorder", ReorderPortfolioPhotos);
+        photographer.MapDelete("/portfolio/{photoId:int}", DeletePortfolioPhoto);
         photographer.MapGet("/packages", ListPackages);
         photographer.MapPost("/packages", CreatePackage);
         photographer.MapPatch("/packages/{packageId:int}", UpdatePackage);
         photographer.MapDelete("/packages/{packageId:int}", DeletePackage);
+        photographer.MapGet("/print-sizes", ListPrintSizes);
+        photographer.MapPost("/print-sizes", CreatePrintSize);
+        photographer.MapDelete("/print-sizes/{printSizeId:int}", DeletePrintSize);
         photographer.MapGet("/unavailable-dates", ListUnavailableDates);
         photographer.MapPost("/unavailable-dates", AddUnavailableDate);
         photographer.MapDelete("/unavailable-dates/{dateId:int}", RemoveUnavailableDate);
@@ -27,7 +35,7 @@ public static class PhotographerEndpoints
 
     private static async Task<IResult> GetProfile(
         System.Security.Claims.ClaimsPrincipal principal,
-        Wedpho.Api.Data.WedphoDbContext db,
+        WedphoDbContext db,
         IPhotoStorage storage,
         HttpContext context,
         CancellationToken cancellationToken)
@@ -104,9 +112,189 @@ public static class PhotographerEndpoints
         return Results.Ok(await DiscoveryEndpoints.BuildProfileDto(profile, db, storage, context, cancellationToken));
     }
 
+    private static async Task<IResult> RequestPortfolioUpload(
+        PhotoUploadInput input,
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        IPhotoStorage storage,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var userId = EndpointAccess.UserId(principal);
+        var profileId = userId is null
+            ? null
+            : await db.Photographers.Where(item => item.UserId == userId)
+                .Select(item => (int?)item.Id).SingleOrDefaultAsync(cancellationToken);
+        if (profileId is null)
+        {
+            return Results.NotFound(new ApiError("Photographer profile not found.", "profile_missing"));
+        }
+
+        try
+        {
+            var ticket = await storage.CreateUploadTicketAsync(
+                $"portfolio/{profileId.Value}",
+                input.FileName,
+                input.ContentType,
+                input.SizeBytes,
+                context,
+                cancellationToken);
+            return Results.Ok(ticket);
+        }
+        catch (StorageConfigurationException exception)
+        {
+            return Results.Json(new ApiError(exception.Message, "storage_not_configured"), statusCode: 503);
+        }
+        catch (ArgumentException exception)
+        {
+            return Results.BadRequest(new ApiError(exception.Message, "invalid_photo"));
+        }
+    }
+
+    private static async Task<IResult> CreatePortfolioPhoto(
+        PortfolioPhotoCreateInput input,
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        IPhotoStorage storage,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var userId = EndpointAccess.UserId(principal);
+        var profile = userId is null
+            ? null
+            : await db.Photographers.Include(item => item.PortfolioPhotos)
+                .SingleOrDefaultAsync(item => item.UserId == userId, cancellationToken);
+        if (profile is null)
+        {
+            return Results.NotFound(new ApiError("Photographer profile not found.", "profile_missing"));
+        }
+
+        var expectedPrefix = $"portfolio/{profile.Id}/";
+        if (string.IsNullOrWhiteSpace(input.ObjectKey)
+            || !input.ObjectKey.StartsWith(expectedPrefix, StringComparison.Ordinal)
+            || string.IsNullOrWhiteSpace(input.FileName)
+            || input.FileName.Length > 255)
+        {
+            return Results.BadRequest(new ApiError("Invalid portfolio photo metadata.", "invalid_photo"));
+        }
+
+        if (!await storage.ExistsAsync(input.ObjectKey, cancellationToken))
+        {
+            return Results.BadRequest(new ApiError("Uploaded portfolio image was not found in storage.", "upload_missing"));
+        }
+
+        var album = string.IsNullOrWhiteSpace(input.Album) ? "Weddings" : input.Album.Trim();
+        if (album.Length > 100)
+        {
+            album = album[..100];
+        }
+
+        var nextOrder = input.SortOrder > 0
+            ? input.SortOrder
+            : (profile.PortfolioPhotos.Count == 0 ? 1 : profile.PortfolioPhotos.Max(item => item.SortOrder) + 1);
+
+        var photo = new PortfolioPhoto
+        {
+            PhotographerId = profile.Id,
+            ObjectKey = input.ObjectKey,
+            FileName = Path.GetFileName(input.FileName.Trim()),
+            Album = album,
+            SortOrder = nextOrder,
+            UploadDate = DateTime.UtcNow
+        };
+        db.PortfolioPhotos.Add(photo);
+        await db.SaveChangesAsync(cancellationToken);
+
+        var previewUrl = await storage.CreateDownloadUrlAsync(photo.ObjectKey, context, cancellationToken, inlinePreview: true);
+        return Results.Created($"/api/photographer/portfolio/{photo.Id}",
+            new PortfolioPhotoDto(photo.Id, photo.ObjectKey, previewUrl, photo.Album, photo.SortOrder, photo.FileName));
+    }
+
+    private static async Task<IResult> UpdatePortfolioPhoto(
+        int photoId,
+        PortfolioPhotoUpdateInput input,
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        IPhotoStorage storage,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var userId = EndpointAccess.UserId(principal);
+        var photo = await db.PortfolioPhotos
+            .Include(item => item.Photographer)
+            .SingleOrDefaultAsync(item => item.Id == photoId && item.Photographer.UserId == userId, cancellationToken);
+        if (photo is null)
+        {
+            return Results.NotFound();
+        }
+
+        if (!string.IsNullOrWhiteSpace(input.Album))
+        {
+            photo.Album = input.Album.Trim().Length > 100 ? input.Album.Trim()[..100] : input.Album.Trim();
+        }
+        if (input.SortOrder is not null)
+        {
+            photo.SortOrder = input.SortOrder.Value;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        var previewUrl = await storage.CreateDownloadUrlAsync(photo.ObjectKey, context, cancellationToken, inlinePreview: true);
+        return Results.Ok(new PortfolioPhotoDto(photo.Id, photo.ObjectKey, previewUrl, photo.Album, photo.SortOrder, photo.FileName));
+    }
+
+    private static async Task<IResult> ReorderPortfolioPhotos(
+        PortfolioReorderInput input,
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var userId = EndpointAccess.UserId(principal);
+        var profile = userId is null
+            ? null
+            : await db.Photographers.Include(item => item.PortfolioPhotos)
+                .SingleOrDefaultAsync(item => item.UserId == userId, cancellationToken);
+        if (profile is null)
+        {
+            return Results.NotFound();
+        }
+
+        var map = profile.PortfolioPhotos.ToDictionary(item => item.Id);
+        for (var i = 0; i < input.PhotoIds.Count; i++)
+        {
+            if (map.TryGetValue(input.PhotoIds[i], out var photo))
+            {
+                photo.SortOrder = i + 1;
+            }
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> DeletePortfolioPhoto(
+        int photoId,
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        IPhotoStorage storage,
+        CancellationToken cancellationToken)
+    {
+        var userId = EndpointAccess.UserId(principal);
+        var photo = await db.PortfolioPhotos
+            .Include(item => item.Photographer)
+            .SingleOrDefaultAsync(item => item.Id == photoId && item.Photographer.UserId == userId, cancellationToken);
+        if (photo is null)
+        {
+            return Results.NotFound();
+        }
+
+        db.PortfolioPhotos.Remove(photo);
+        await db.SaveChangesAsync(cancellationToken);
+        await storage.DeleteAsync(photo.ObjectKey, cancellationToken);
+        return Results.NoContent();
+    }
+
     private static async Task<IResult> ListPackages(
         System.Security.Claims.ClaimsPrincipal principal,
-        Wedpho.Api.Data.WedphoDbContext db,
+        WedphoDbContext db,
         CancellationToken cancellationToken)
     {
         var userId = EndpointAccess.UserId(principal);
@@ -129,7 +317,7 @@ public static class PhotographerEndpoints
     private static async Task<IResult> CreatePackage(
         PackageInput input,
         System.Security.Claims.ClaimsPrincipal principal,
-        Wedpho.Api.Data.WedphoDbContext db,
+        WedphoDbContext db,
         CancellationToken cancellationToken)
     {
         var validation = ValidatePackage(input);
@@ -166,7 +354,7 @@ public static class PhotographerEndpoints
         int packageId,
         PackageInput input,
         System.Security.Claims.ClaimsPrincipal principal,
-        Wedpho.Api.Data.WedphoDbContext db,
+        WedphoDbContext db,
         CancellationToken cancellationToken)
     {
         var validation = ValidatePackage(input);
@@ -196,7 +384,7 @@ public static class PhotographerEndpoints
     private static async Task<IResult> DeletePackage(
         int packageId,
         System.Security.Claims.ClaimsPrincipal principal,
-        Wedpho.Api.Data.WedphoDbContext db,
+        WedphoDbContext db,
         CancellationToken cancellationToken)
     {
         var userId = EndpointAccess.UserId(principal);
@@ -208,15 +396,103 @@ public static class PhotographerEndpoints
             return Results.NotFound();
         }
 
-        // Keep historical booking records and their original package reference.
         package.IsActive = false;
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> ListPrintSizes(
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var userId = EndpointAccess.UserId(principal);
+        var profileId = userId is null
+            ? null
+            : await db.Photographers.Where(item => item.UserId == userId)
+                .Select(item => (int?)item.Id).SingleOrDefaultAsync(cancellationToken);
+        if (profileId is null)
+        {
+            return Results.NotFound();
+        }
+
+        var sizes = await db.PrintSizes.AsNoTracking()
+            .Where(item => item.PhotographerId == profileId.Value)
+            .OrderBy(item => item.Label)
+            .Select(item => new PrintSizeDto(item.Id, item.Label))
+            .ToListAsync(cancellationToken);
+        return Results.Ok(sizes);
+    }
+
+    private static async Task<IResult> CreatePrintSize(
+        PrintSizeInput input,
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(input.Label) || input.Label.Trim().Length > 64)
+        {
+            return Results.BadRequest(new ApiError("Print size label must be between 1 and 64 characters.", "invalid_print_size"));
+        }
+
+        var userId = EndpointAccess.UserId(principal);
+        var profileId = userId is null
+            ? null
+            : await db.Photographers.Where(item => item.UserId == userId)
+                .Select(item => (int?)item.Id).SingleOrDefaultAsync(cancellationToken);
+        if (profileId is null)
+        {
+            return Results.NotFound();
+        }
+
+        var cleanLabel = input.Label.Trim();
+        var exists = await db.PrintSizes.AnyAsync(
+            item => item.PhotographerId == profileId.Value && item.Label == cleanLabel,
+            cancellationToken);
+        if (exists)
+        {
+            return Results.Conflict(new ApiError("This print size already exists.", "duplicate_print_size"));
+        }
+
+        var size = new PrintSize
+        {
+            PhotographerId = profileId.Value,
+            Label = cleanLabel
+        };
+        db.PrintSizes.Add(size);
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.Created($"/api/photographer/print-sizes/{size.Id}", new PrintSizeDto(size.Id, size.Label));
+    }
+
+    private static async Task<IResult> DeletePrintSize(
+        int printSizeId,
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var userId = EndpointAccess.UserId(principal);
+        var size = await db.PrintSizes
+            .Include(item => item.Photographer)
+            .SingleOrDefaultAsync(item => item.Id == printSizeId && item.Photographer.UserId == userId, cancellationToken);
+        if (size is null)
+        {
+            return Results.NotFound();
+        }
+
+        var inUse = await db.PrintOrderItems.AnyAsync(item => item.PrintSizeId == printSizeId, cancellationToken);
+        if (inUse)
+        {
+            return Results.Conflict(new ApiError("This print size is referenced by existing print orders and cannot be removed.", "print_size_in_use"));
+        }
+
+        db.PrintSizes.Remove(size);
         await db.SaveChangesAsync(cancellationToken);
         return Results.NoContent();
     }
 
     private static async Task<IResult> ListUnavailableDates(
         System.Security.Claims.ClaimsPrincipal principal,
-        Wedpho.Api.Data.WedphoDbContext db,
+        WedphoDbContext db,
         CancellationToken cancellationToken)
     {
         var userId = EndpointAccess.UserId(principal);
@@ -243,7 +519,7 @@ public static class PhotographerEndpoints
     private static async Task<IResult> AddUnavailableDate(
         UnavailableDateInput input,
         System.Security.Claims.ClaimsPrincipal principal,
-        Wedpho.Api.Data.WedphoDbContext db,
+        WedphoDbContext db,
         CancellationToken cancellationToken)
     {
         var userId = EndpointAccess.UserId(principal);
@@ -292,7 +568,7 @@ public static class PhotographerEndpoints
     private static async Task<IResult> RemoveUnavailableDate(
         int dateId,
         System.Security.Claims.ClaimsPrincipal principal,
-        Wedpho.Api.Data.WedphoDbContext db,
+        WedphoDbContext db,
         CancellationToken cancellationToken)
     {
         var userId = EndpointAccess.UserId(principal);

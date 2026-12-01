@@ -13,4 +13,6 @@ export interface AdminDashboard {
   confirmedBookings: number;
   completedBookings: number;
   reportedReviews: number;
+  couples?: number;
+  blockedUsers?: number;
 }

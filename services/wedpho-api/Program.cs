@@ -2,9 +2,6 @@ using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using Microsoft.AspNetCore.RateLimiting;
-using Pomelo.EntityFrameworkCore.MySql.Infrastructure;
 using System.Threading.RateLimiting;
 using Wedpho.Api.Data;
 using Wedpho.Api.Domain;
@@ -13,7 +10,9 @@ using Wedpho.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 var mysqlConnection = builder.Configuration["MYSQL_CONNECTION_STRING"];
-var databaseConfigured = !string.IsNullOrWhiteSpace(mysqlConnection);
+var useMySql = !string.IsNullOrWhiteSpace(mysqlConnection);
+var sqlitePath = builder.Configuration["SQLITE_DB_PATH"]
+    ?? Path.Combine(Environment.CurrentDirectory, "App_Data", "wedpho.db");
 var backendPort = builder.Configuration["API_INTERNAL_PORT"] ?? "5081";
 builder.WebHost.UseUrls($"http://127.0.0.1:{backendPort}");
 
@@ -24,7 +23,7 @@ builder.Services.Configure<JsonOptions>(options =>
 
 builder.Services.AddDbContext<WedphoDbContext>(options =>
 {
-    if (databaseConfigured)
+    if (useMySql)
     {
         options.UseMySql(
             mysqlConnection,
@@ -33,6 +32,8 @@ builder.Services.AddDbContext<WedphoDbContext>(options =>
     }
     else
     {
+        Directory.CreateDirectory(Path.GetDirectoryName(sqlitePath)!);
+        options.UseSqlite($"Data Source={sqlitePath}");
         options.ConfigureWarnings(warnings =>
             warnings.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning));
     }
@@ -55,11 +56,18 @@ builder.Services
     .AddEntityFrameworkStores<WedphoDbContext>()
     .AddDefaultTokenProviders();
 
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+{
+    options.ValidationInterval = TimeSpan.FromSeconds(5);
+});
+
 builder.Services.ConfigureApplicationCookie(options =>
 {
-    options.Cookie.Name = "__Host-Wedpho";
+    options.Cookie.Name = builder.Environment.IsDevelopment() ? "Wedpho.Session" : "__Host-Wedpho";
     options.Cookie.HttpOnly = true;
-    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
     options.Cookie.SameSite = SameSiteMode.Lax;
     options.Cookie.Path = "/";
     options.ExpireTimeSpan = TimeSpan.FromDays(14);
@@ -91,15 +99,13 @@ builder.Services.AddRateLimiter(options =>
                 AutoReplenishment = true
             }));
 });
-builder.Services.AddSingleton(new RuntimeConfiguration(databaseConfigured));
+
+builder.Services.AddSingleton(new RuntimeConfiguration(true, useMySql ? "MySQL" : "SQLite"));
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddSingleton<IPhotoStorage, PhotoStorage>();
 builder.Services.AddScoped<AuditWriter>();
 builder.Services.AddHttpContextAccessor();
-if (databaseConfigured)
-{
-    builder.Services.AddHostedService<BackgroundNotificationWorker>();
-}
+builder.Services.AddHostedService<BackgroundNotificationWorker>();
 
 var app = builder.Build();
 
@@ -121,7 +127,7 @@ app.UseExceptionHandler(errorApp =>
 
 app.Use(async (context, next) =>
 {
-    if (databaseConfigured && context.Request.Method is not ("GET" or "HEAD" or "OPTIONS"))
+    if (context.Request.Method is not ("GET" or "HEAD" or "OPTIONS"))
     {
         var origin = context.Request.Headers.Origin.ToString();
         if (!string.IsNullOrEmpty(origin)
@@ -134,30 +140,40 @@ app.Use(async (context, next) =>
         }
     }
 
-    if (!databaseConfigured
-        && context.Request.Path.StartsWithSegments("/api")
-        && !context.Request.Path.Equals("/api/healthz", StringComparison.OrdinalIgnoreCase))
-    {
-        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
-        await context.Response.WriteAsJsonAsync(new
-        {
-            error = "MySQL is not configured. Add MYSQL_CONNECTION_STRING to enable account and marketplace data.",
-            code = "database_not_configured"
-        });
-        return;
-    }
-
     await next();
 });
 
 app.UseRateLimiter();
 app.UseAuthentication();
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true
+        && EndpointAccess.UserId(context.User) is int currentUserId)
+    {
+        var db = context.RequestServices.GetRequiredService<WedphoDbContext>();
+        var isBlocked = await db.Users.AsNoTracking()
+            .Where(u => u.Id == currentUserId)
+            .Select(u => u.IsBlocked)
+            .SingleOrDefaultAsync(context.RequestAborted);
+        if (isBlocked)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(
+                new ApiError("This account is blocked. Contact Wedpho support.", "account_blocked"),
+                context.RequestAborted);
+            return;
+        }
+    }
+
+    await next();
+});
 app.UseAuthorization();
 
 app.MapGet("/api/healthz", (RuntimeConfiguration config) => Results.Ok(new
 {
     status = "ok",
-    databaseConfigured = config.DatabaseConfigured
+    databaseConfigured = config.DatabaseConfigured,
+    provider = config.DatabaseProvider
 })).AllowAnonymous();
 
 app.MapAuthEndpoints();
@@ -169,22 +185,26 @@ app.MapPhotoEndpoints();
 app.MapReviewAndPrintEndpoints();
 app.MapAdminEndpoints();
 
-if (databaseConfigured)
+if (app.Environment.IsDevelopment())
+{
+    app.MapGet("/api/auth/dev-outbox", async (WedphoDbContext db, CancellationToken cancellationToken) =>
+    {
+        var emails = await db.EmailOutbox.AsNoTracking()
+            .OrderByDescending(item => item.CreatedAt)
+            .Take(20)
+            .Select(item => new { item.Id, item.Recipient, item.Subject, item.HtmlBody, item.CreatedAt, item.SentAt })
+            .ToListAsync(cancellationToken);
+        return Results.Ok(emails);
+    }).AllowAnonymous();
+}
+
 {
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<WedphoDbContext>();
-    await db.Database.MigrateAsync();
-
-    var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<int>>>();
-    foreach (var role in new[] { "Couple", "Photographer", "Admin" })
-    {
-        if (!await roles.RoleExistsAsync(role))
-        {
-            await roles.CreateAsync(new IdentityRole<int>(role));
-        }
-    }
+    await db.Database.EnsureCreatedAsync();
+    await DataSeeder.SeedAsync(scope.ServiceProvider, app.Logger);
 }
 
 app.Run();
 
-public sealed record RuntimeConfiguration(bool DatabaseConfigured);
+public sealed record RuntimeConfiguration(bool DatabaseConfigured, string DatabaseProvider);

@@ -42,7 +42,6 @@ public static class ReviewAndPrintEndpoints
         var booking = await db.Bookings
             .Include(item => item.Photographer).ThenInclude(profile => profile.User)
             .Include(item => item.Couple)
-            .Include(item => item.Couple)
             .SingleOrDefaultAsync(item => item.Id == input.BookingId, cancellationToken);
         if (booking is null
             || booking.CoupleUserId != userId
@@ -63,6 +62,13 @@ public static class ReviewAndPrintEndpoints
             ReviewDate = DateTime.UtcNow
         };
         db.Reviews.Add(review);
+        AddNotification(
+            db,
+            booking.Photographer.UserId,
+            booking.Photographer.User.Email,
+            "New verified review",
+            $"{booking.Couple.CoupleNames ?? booking.Couple.FullName} left a {input.Rating}-star review.",
+            "/photographer/profile");
         await db.SaveChangesAsync(cancellationToken);
         review.Booking = booking;
         return Results.Created($"/api/photographers/{booking.PhotographerId}/reviews", DtoMapper.Review(review));
@@ -161,11 +167,12 @@ public static class ReviewAndPrintEndpoints
         }
 
         var booking = await db.Bookings
-            .Include(item => item.Photographer)
+            .Include(item => item.Photographer).ThenInclude(profile => profile.User)
+            .Include(item => item.Couple)
             .SingleOrDefaultAsync(item => item.Id == input.BookingId
                 && item.CoupleUserId == userId
                 && item.PhotosDelivered
-                && item.Status is "Confirmed" or "Completed", cancellationToken);
+                && (item.Status == "Confirmed" || item.Status == "Completed"), cancellationToken);
         if (booking is null)
         {
             return Results.NotFound(new ApiError("A print order requires delivered photos from your booking.", "photos_not_delivered"));
@@ -197,14 +204,17 @@ public static class ReviewAndPrintEndpoints
             }).ToList()
         };
         db.PrintOrders.Add(order);
+        await db.SaveChangesAsync(cancellationToken);
+
         AddNotification(
             db,
             booking.Photographer.UserId,
             booking.Photographer.User.Email,
             "New print order",
-            $"{booking.Couple.CoupleNames ?? booking.Couple.FullName} submitted an organized print order.",
+            $"{booking.Couple.CoupleNames ?? booking.Couple.FullName} submitted an organized print order (#{order.Id}).",
             $"/print-orders/{order.Id}");
         await db.SaveChangesAsync(cancellationToken);
+
         await db.Entry(order).Collection(item => item.Items).Query()
             .Include(item => item.Photo).Include(item => item.PrintSize)
             .LoadAsync(cancellationToken);
@@ -245,7 +255,12 @@ public static class ReviewAndPrintEndpoints
         {
             return Results.Unauthorized();
         }
-        var order = await PrintOrderQuery(db).SingleOrDefaultAsync(item => item.Id == printOrderId, cancellationToken);
+        var order = await db.PrintOrders
+            .Include(item => item.Booking).ThenInclude(booking => booking.Photographer)
+            .Include(item => item.Booking).ThenInclude(booking => booking.Couple)
+            .Include(item => item.Items).ThenInclude(item => item.Photo)
+            .Include(item => item.Items).ThenInclude(item => item.PrintSize)
+            .SingleOrDefaultAsync(item => item.Id == printOrderId, cancellationToken);
         if (order is null || !await CanAccessOrder(order, userId, "Photographer", db, cancellationToken))
         {
             return Results.NotFound(new ApiError("Print order not found.", "not_found"));
@@ -263,8 +278,9 @@ public static class ReviewAndPrintEndpoints
         {
             return Results.Conflict(new ApiError("Print order statuses must advance in order. Contents are locked once sent to print.", "invalid_print_transition"));
         }
+
         order.Status = input.Status;
-        var couple = await db.Users.SingleOrDefaultAsync(item => item.Id == order.Booking.CoupleUserId, cancellationToken);
+        var couple = order.Booking.Couple;
         if (couple is not null)
         {
             AddNotification(
@@ -272,7 +288,7 @@ public static class ReviewAndPrintEndpoints
                 couple.Id,
                 couple.Email,
                 "Print order updated",
-                $"Your print order is now {order.Status}.",
+                $"Your print order #{order.Id} is now {order.Status}.",
                 $"/print-orders/{order.Id}");
         }
         await db.SaveChangesAsync(cancellationToken);
@@ -303,17 +319,32 @@ public static class ReviewAndPrintEndpoints
             {
                 var grouped = order.Items.GroupBy(item => item.PrintSize.Label)
                     .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase);
-                var summary = new StringBuilder("Size,Photo,Quantity\n");
+                var summary = new StringBuilder();
+                summary.AppendLine($"OrderID,Studio,Couple,EventDate,OrderStatus,Size,Photo,Quantity");
+                var coupleName = order.Booking.Couple.CoupleNames ?? order.Booking.Couple.FullName;
+                var eventDateStr = order.Booking.EventDate.ToString("yyyy-MM-dd");
+                var studioName = order.Booking.Photographer.StudioName;
+
                 foreach (var group in grouped)
                 {
                     var folder = SafeArchiveName(group.Key);
+                    var usedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     foreach (var item in group)
                     {
                         var fileName = SafeArchiveName(item.Photo.FileName);
+                        if (!usedFiles.Add(fileName))
+                        {
+                            fileName = $"{item.PhotoId}-{fileName}";
+                        }
                         var entry = archive.CreateEntry($"{folder}/{fileName}", CompressionLevel.NoCompression);
                         await using var entryStream = entry.Open();
                         await storage.CopyToAsync(item.Photo.ObjectKey, entryStream, cancellationToken);
-                        summary.Append(Csv(group.Key)).Append(',')
+                        summary.Append(order.Id).Append(',')
+                            .Append(Csv(studioName)).Append(',')
+                            .Append(Csv(coupleName)).Append(',')
+                            .Append(Csv(eventDateStr)).Append(',')
+                            .Append(Csv(order.Status)).Append(',')
+                            .Append(Csv(group.Key)).Append(',')
                             .Append(Csv(item.Photo.FileName)).Append(',')
                             .Append(item.Quantity).Append('\n');
                     }

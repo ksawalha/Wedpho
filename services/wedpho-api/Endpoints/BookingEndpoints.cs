@@ -19,8 +19,10 @@ public static class BookingEndpoints
 
     private static async Task<IResult> ListBookings(
         string? status,
+        string? search,
+        DateOnly? eventDate,
         System.Security.Claims.ClaimsPrincipal principal,
-        Wedpho.Api.Data.WedphoDbContext db,
+        WedphoDbContext db,
         CancellationToken cancellationToken)
     {
         var userId = EndpointAccess.UserId(principal);
@@ -34,7 +36,9 @@ public static class BookingEndpoints
             .AsNoTracking()
             .Include(item => item.Photographer)
             .Include(item => item.Couple)
-            .Include(item => item.Quote);
+            .Include(item => item.Package)
+            .Include(item => item.Quote)
+            .Include(item => item.Review);
 
         if (role == "Couple")
         {
@@ -63,16 +67,36 @@ public static class BookingEndpoints
             query = query.Where(item => item.Status == status);
         }
 
+        if (eventDate is not null)
+        {
+            var targetDate = eventDate.Value.ToDateTime(TimeOnly.MinValue);
+            query = query.Where(item => item.EventDate == targetDate);
+        }
+
         var bookings = await query.OrderByDescending(item => item.RequestTime)
             .Take(200)
             .ToListAsync(cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            bookings = bookings.Where(item =>
+                (item.Couple.CoupleNames?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                || item.Couple.FullName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (item.Couple.Email?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                || item.Photographer.StudioName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || item.Locations.Any(loc => loc.Contains(term, StringComparison.OrdinalIgnoreCase))
+                || item.EventDate.ToString("yyyy-MM-dd").Contains(term, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
         return Results.Ok(bookings.Select(DtoMapper.Booking));
     }
 
     private static async Task<IResult> CreateBooking(
         BookingInput input,
         System.Security.Claims.ClaimsPrincipal principal,
-        Wedpho.Api.Data.WedphoDbContext db,
+        WedphoDbContext db,
         CancellationToken cancellationToken)
     {
         if (EndpointAccess.UserId(principal) is not int coupleUserId)
@@ -152,6 +176,7 @@ public static class BookingEndpoints
             EstimatedHours = input.EstimatedHours,
             Notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim(),
             RequestTime = DateTime.UtcNow,
+            ReminderSent = false,
             Status = "Pending"
         };
 
@@ -166,6 +191,7 @@ public static class BookingEndpoints
 
         await db.Entry(booking).Reference(item => item.Couple).LoadAsync(cancellationToken);
         await db.Entry(booking).Reference(item => item.Photographer).LoadAsync(cancellationToken);
+        await db.Entry(booking).Reference(item => item.Package).LoadAsync(cancellationToken);
         await db.Entry(booking).Reference(item => item.Quote).LoadAsync(cancellationToken);
         return Results.Created($"/api/bookings/{booking.Id}", DtoMapper.Booking(booking));
     }
@@ -173,7 +199,7 @@ public static class BookingEndpoints
     private static async Task<IResult> GetBooking(
         int bookingId,
         System.Security.Claims.ClaimsPrincipal principal,
-        Wedpho.Api.Data.WedphoDbContext db,
+        WedphoDbContext db,
         CancellationToken cancellationToken)
     {
         var booking = await GetAuthorizedBooking(bookingId, principal, db, cancellationToken);
@@ -186,7 +212,7 @@ public static class BookingEndpoints
         int bookingId,
         BookingActionInput input,
         System.Security.Claims.ClaimsPrincipal principal,
-        Wedpho.Api.Data.WedphoDbContext db,
+        WedphoDbContext db,
         CancellationToken cancellationToken)
     {
         var userId = EndpointAccess.UserId(principal);
@@ -198,7 +224,9 @@ public static class BookingEndpoints
         var booking = await db.Bookings
             .Include(item => item.Photographer).ThenInclude(profile => profile.User)
             .Include(item => item.Couple)
+            .Include(item => item.Package)
             .Include(item => item.Quote)
+            .Include(item => item.Review)
             .SingleOrDefaultAsync(item => item.Id == bookingId, cancellationToken);
         if (booking is null || !await CanAccess(booking, userId.Value, role, db, cancellationToken))
         {
@@ -207,6 +235,7 @@ public static class BookingEndpoints
 
         var isPhotographer = booking.Photographer.UserId == userId;
         var isCouple = booking.CoupleUserId == userId;
+
         if (input.Action == "quote")
         {
             if (!isPhotographer || booking.Status != "Pending" || booking.RequestType != "Custom"
@@ -224,11 +253,12 @@ public static class BookingEndpoints
                 db,
                 booking.Couple,
                 "You received a quote",
-                $"{booking.Photographer.StudioName} sent a quote for your wedding request.",
+                $"{booking.Photographer.StudioName} sent a quote of {booking.Quote.QuotePriceJod} JOD for your wedding request.",
                 $"/bookings/{booking.Id}");
         }
         else if (input.Action == "accept-package")
         {
+            // Pseudocode: IF booking.request_type is package AND booking.status is Pending
             if (!isPhotographer || booking.Status != "Pending" || booking.RequestType != "Package")
             {
                 return InvalidTransition();
@@ -236,22 +266,34 @@ public static class BookingEndpoints
 
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await LockPhotographerAsync(db, booking.PhotographerId, cancellationToken);
-            var conflictCount = await CountOtherConfirmedBookings(db, booking, cancellationToken);
-            if (conflictCount > 0 && input.ConfirmSecondBooking != true)
+            var confirmedOnDate = await CountOtherConfirmedBookings(db, booking, cancellationToken);
+            var secondBookingConfirmed = false;
+            if (confirmedOnDate > 0)
             {
-                await transaction.RollbackAsync(cancellationToken);
-                return Results.Conflict(new ApiError(
-                    "You already have a confirmed booking on this date. Confirm the second booking to continue.",
-                    "requires_second_booking_confirmation"));
+                if (input.ConfirmSecondBooking != true)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return Results.Conflict(new ApiError(
+                        "You already have a confirmed booking on this date. Do you want to confirm a second booking?",
+                        "requires_second_booking_confirmation"));
+                }
+                secondBookingConfirmed = true;
             }
-            booking.SecondBookingConfirmed = conflictCount > 0;
+
+            booking.SecondBookingConfirmed = secondBookingConfirmed;
             booking.Status = "Confirmed";
             booking.ResponseTime ??= DateTime.UtcNow;
             QueueNotification(
                 db,
                 booking.Couple,
-                "Your booking is confirmed",
-                $"{booking.Photographer.StudioName} confirmed your package booking.",
+                "Booking confirmed",
+                $"{booking.Photographer.StudioName} confirmed your package booking for {booking.EventDate:dd MMM yyyy}.",
+                $"/bookings/{booking.Id}");
+            QueueNotification(
+                db,
+                booking.Photographer.User,
+                "Booking confirmed",
+                $"You confirmed the package booking for {booking.Couple.CoupleNames ?? booking.Couple.FullName} on {booking.EventDate:dd MMM yyyy}.",
                 $"/bookings/{booking.Id}");
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -259,6 +301,7 @@ public static class BookingEndpoints
         }
         else if (input.Action == "accept-quote")
         {
+            // Pseudocode: IF booking.request_type is custom AND booking.status is Quoted
             if (!isCouple || booking.Status != "Quoted" || booking.RequestType != "Custom" || booking.Quote is null)
             {
                 return InvalidTransition();
@@ -266,15 +309,15 @@ public static class BookingEndpoints
 
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await LockPhotographerAsync(db, booking.PhotographerId, cancellationToken);
-            var conflictCount = await CountOtherConfirmedBookings(db, booking, cancellationToken);
+            var confirmedOnDate = await CountOtherConfirmedBookings(db, booking, cancellationToken);
             booking.QuoteAccepted = true;
-            if (conflictCount > 0)
+            if (confirmedOnDate > 0)
             {
                 QueueNotification(
                     db,
                     booking.Photographer.User,
                     "Second booking approval needed",
-                    $"{booking.Couple.CoupleNames ?? booking.Couple.FullName} accepted your quote. Confirm the second booking on {booking.EventDate:dd MMM yyyy}.",
+                    $"{booking.Couple.CoupleNames ?? booking.Couple.FullName} accepted your quote, and you already have a confirmed booking on {booking.EventDate:dd MMM yyyy}. Confirm whether to take a second booking.",
                     $"/bookings/{booking.Id}");
             }
             else
@@ -283,8 +326,14 @@ public static class BookingEndpoints
                 QueueNotification(
                     db,
                     booking.Photographer.User,
-                    "Your quote was accepted",
-                    $"{booking.Couple.CoupleNames ?? booking.Couple.FullName} accepted your quote.",
+                    "Booking confirmed",
+                    $"{booking.Couple.CoupleNames ?? booking.Couple.FullName} accepted your quote for {booking.EventDate:dd MMM yyyy}.",
+                    $"/bookings/{booking.Id}");
+                QueueNotification(
+                    db,
+                    booking.Couple,
+                    "Booking confirmed",
+                    $"Your booking with {booking.Photographer.StudioName} on {booking.EventDate:dd MMM yyyy} is confirmed.",
                     $"/bookings/{booking.Id}");
             }
 
@@ -306,8 +355,14 @@ public static class BookingEndpoints
             QueueNotification(
                 db,
                 booking.Couple,
-                "Your booking is confirmed",
-                $"{booking.Photographer.StudioName} confirmed your accepted quote.",
+                "Booking confirmed",
+                $"{booking.Photographer.StudioName} confirmed your booking for {booking.EventDate:dd MMM yyyy}.",
+                $"/bookings/{booking.Id}");
+            QueueNotification(
+                db,
+                booking.Photographer.User,
+                "Booking confirmed",
+                $"Second booking confirmed for {booking.EventDate:dd MMM yyyy}.",
                 $"/bookings/{booking.Id}");
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -325,7 +380,7 @@ public static class BookingEndpoints
                 db,
                 booking.Couple,
                 "Booking not confirmed",
-                $"{booking.Photographer.StudioName} could not accept a second booking on this date. Your quote is still available.",
+                $"Booking not confirmed, {booking.Photographer.StudioName} already has another confirmed booking on {booking.EventDate:dd MMM yyyy}.",
                 $"/bookings/{booking.Id}");
         }
         else if (input.Action == "decline")
@@ -365,7 +420,7 @@ public static class BookingEndpoints
                 || !EndpointAccess.IsCancellationReason(input.CancelReason))
             {
                 return Results.BadRequest(new ApiError(
-                    "Choose a valid cancellation reason. A confirmed booking also requires confirmation.",
+                    "Choose a valid cancellation reason from the predefined list.",
                     "invalid_cancellation"));
             }
             if (booking.Status == "Confirmed" && input.ConfirmCancellation != true)
@@ -384,6 +439,25 @@ public static class BookingEndpoints
                 recipient,
                 "Booking cancelled",
                 $"The booking for {booking.EventDate:dd MMM yyyy} was cancelled. Reason: {input.CancelReason}.",
+                $"/bookings/{booking.Id}");
+        }
+        else if (input.Action == "deliver-photos")
+        {
+            if (!isPhotographer || booking.Status != "Confirmed")
+            {
+                return InvalidTransition();
+            }
+            var hasPhotos = await db.Photos.AnyAsync(item => item.BookingId == booking.Id, cancellationToken);
+            if (!hasPhotos)
+            {
+                return Results.Conflict(new ApiError("Upload at least one photo before delivering the gallery.", "no_photos_uploaded"));
+            }
+            booking.PhotosDelivered = true;
+            QueueNotification(
+                db,
+                booking.Couple,
+                "Your wedding photos are ready",
+                $"{booking.Photographer.StudioName} delivered your private gallery in original quality.",
                 $"/bookings/{booking.Id}");
         }
         else if (input.Action == "complete")
@@ -414,10 +488,10 @@ public static class BookingEndpoints
         return Results.Ok(DtoMapper.Booking(booking));
     }
 
-    private static async Task<Booking?> GetAuthorizedBooking(
+    public static async Task<Booking?> GetAuthorizedBooking(
         int bookingId,
         System.Security.Claims.ClaimsPrincipal principal,
-        Wedpho.Api.Data.WedphoDbContext db,
+        WedphoDbContext db,
         CancellationToken cancellationToken)
     {
         if (EndpointAccess.UserId(principal) is not int userId)
@@ -428,7 +502,9 @@ public static class BookingEndpoints
         var booking = await db.Bookings.AsNoTracking()
             .Include(item => item.Photographer)
             .Include(item => item.Couple)
+            .Include(item => item.Package)
             .Include(item => item.Quote)
+            .Include(item => item.Review)
             .SingleOrDefaultAsync(item => item.Id == bookingId, cancellationToken);
         if (booking is null || !await CanAccess(booking, userId, role, db, cancellationToken))
         {
@@ -437,17 +513,38 @@ public static class BookingEndpoints
         return booking;
     }
 
-    private static async Task<bool> CanAccess(
+    public static async Task<bool> CanAccess(
         Booking booking,
         int userId,
         string? role,
-        Wedpho.Api.Data.WedphoDbContext db,
+        WedphoDbContext db,
         CancellationToken cancellationToken)
     {
         if (role == "Admin")
         {
             return true;
         }
+        if (role == "Couple")
+        {
+            return booking.CoupleUserId == userId;
+        }
+        if (role == "Photographer")
+        {
+            return await db.Photographers.AnyAsync(
+                item => item.Id == booking.PhotographerId && item.UserId == userId,
+                cancellationToken);
+        }
+        return false;
+    }
+
+    public static async Task<bool> CanAccessDeliveredPhotos(
+        Booking booking,
+        int userId,
+        string? role,
+        WedphoDbContext db,
+        CancellationToken cancellationToken)
+    {
+        // SRS 3.3 Req.4 & 4.2.2: only the couple of the booking and the assigned photographer.
         if (role == "Couple")
         {
             return booking.CoupleUserId == userId;
@@ -476,6 +573,10 @@ public static class BookingEndpoints
         int photographerId,
         CancellationToken cancellationToken)
     {
+        if (!db.Database.IsMySql())
+        {
+            return;
+        }
         var connection = db.Database.GetDbConnection();
         await using var command = connection.CreateCommand();
         command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
@@ -489,7 +590,7 @@ public static class BookingEndpoints
     }
 
     private static void QueueNotification(
-        Wedpho.Api.Data.WedphoDbContext db,
+        WedphoDbContext db,
         AppUser recipient,
         string title,
         string message,

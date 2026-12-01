@@ -28,18 +28,25 @@ import type {
   Account,
   AccountUpdate,
   AdminDashboard,
+  AdminUser,
   AuditEntry,
   AuthMessage,
   AvailabilityDay,
   Booking,
   BookingAction,
   BookingInput,
+  BreachAffectedUser,
+  BreachNotifyInput,
+  BreachNotifyResult,
   ConflictResponse,
   Dashboard,
   DownloadTicket,
   EmailInput,
   EmailVerificationInput,
+  ExportMyData200,
   HealthStatus,
+  ListAdminUsersParams,
+  ListBreachAffectedUsersParams,
   ListMyBookingsParams,
   ListPhotographersParams,
   LoginInput,
@@ -55,9 +62,15 @@ import type {
   PhotographerDecision,
   PhotographerProfile,
   PhotographerProfileInput,
+  PortfolioPhoto,
+  PortfolioPhotoCreateInput,
+  PortfolioPhotoUpdateInput,
+  PortfolioReorderInput,
   PrintOrder,
   PrintOrderInput,
   PrintOrderUpdate,
+  PrintSize,
+  PrintSizeInput,
   RegisterInput,
   Review,
   ReviewAction,
@@ -1472,6 +1485,255 @@ export const useDeleteMyAccount = <TError = ErrorType<unknown>,
       return useMutation(getDeleteMyAccountMutationOptions(options), queryClient);
     }
 
+export const getExportMyDataUrl = () => {
+
+
+
+
+  return `/api/account/me/export`
+}
+
+/**
+ * @summary Export personal profile and booking data
+ */
+export const exportMyData = async ( options?: Parameters<typeof customFetch>[1]): Promise<ExportMyData200> => {
+
+  return customFetch<ExportMyData200>(getExportMyDataUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getExportMyDataQueryKey = () => {
+    return [
+    `/api/account/me/export`
+    ] as const;
+    }
+
+
+export const getExportMyDataQueryOptions = <TData = Awaited<ReturnType<typeof exportMyData>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportMyData>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getExportMyDataQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof exportMyData>>> = ({ signal }) => exportMyData({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof exportMyData>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ExportMyDataQueryResult = NonNullable<Awaited<ReturnType<typeof exportMyData>>>
+export type ExportMyDataQueryError = ErrorType<unknown>
+
+
+export function useExportMyData<TData = Awaited<ReturnType<typeof exportMyData>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportMyData>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportMyData>>,
+          TError,
+          Awaited<ReturnType<typeof exportMyData>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useExportMyData<TData = Awaited<ReturnType<typeof exportMyData>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportMyData>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportMyData>>,
+          TError,
+          Awaited<ReturnType<typeof exportMyData>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useExportMyData<TData = Awaited<ReturnType<typeof exportMyData>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportMyData>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Export personal profile and booking data
+ */
+
+export function useExportMyData<TData = Awaited<ReturnType<typeof exportMyData>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportMyData>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getExportMyDataQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getMarkNotificationReadUrl = (notificationId: number,) => {
+
+
+
+
+  return `/api/notifications/${notificationId}/read`
+}
+
+/**
+ * @summary Mark a notification as read
+ */
+export const markNotificationRead = async (notificationId: number, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getMarkNotificationReadUrl(notificationId),
+  {
+    ...options,
+    method: 'PATCH'
+
+
+  }
+);}
+
+
+
+
+
+export const getMarkNotificationReadMutationKey = () => ['markNotificationRead'] as const;
+
+export const getMarkNotificationReadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markNotificationRead>>, TError,MarkNotificationReadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markNotificationRead>>, TError,MarkNotificationReadMutationVariables, TContext> => {
+
+const mutationKey = getMarkNotificationReadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markNotificationRead>>, MarkNotificationReadMutationVariables> = (props) => {
+          const {notificationId} = props ?? {};
+
+          return  markNotificationRead(notificationId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkNotificationReadMutationResult = NonNullable<Awaited<ReturnType<typeof markNotificationRead>>>
+
+    export type MarkNotificationReadMutationError = ErrorType<unknown>
+    export type MarkNotificationReadMutationVariables = {notificationId: number}
+
+    /**
+ * @summary Mark a notification as read
+ */
+export const useMarkNotificationRead = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markNotificationRead>>, TError,MarkNotificationReadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof markNotificationRead>>,
+        TError,
+        MarkNotificationReadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMarkNotificationReadMutationOptions(options), queryClient);
+    }
+
+export const getMarkAllNotificationsReadUrl = () => {
+
+
+
+
+  return `/api/notifications/read-all`
+}
+
+/**
+ * @summary Mark all notifications as read
+ */
+export const markAllNotificationsRead = async ( options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getMarkAllNotificationsReadUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getMarkAllNotificationsReadMutationKey = () => ['markAllNotificationsRead'] as const;
+
+export const getMarkAllNotificationsReadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markAllNotificationsRead>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markAllNotificationsRead>>, TError,void, TContext> => {
+
+const mutationKey = getMarkAllNotificationsReadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markAllNotificationsRead>>, void> = () => {
+
+
+          return  markAllNotificationsRead(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkAllNotificationsReadMutationResult = NonNullable<Awaited<ReturnType<typeof markAllNotificationsRead>>>
+
+    export type MarkAllNotificationsReadMutationError = ErrorType<unknown>
+
+
+    /**
+ * @summary Mark all notifications as read
+ */
+export const useMarkAllNotificationsRead = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markAllNotificationsRead>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof markAllNotificationsRead>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getMarkAllNotificationsReadMutationOptions(options), queryClient);
+    }
+
 export const getGetDashboardUrl = () => {
 
 
@@ -2377,6 +2639,696 @@ export const useRemoveUnavailableDate = <TError = ErrorType<unknown>,
       return useMutation(getRemoveUnavailableDateMutationOptions(options), queryClient);
     }
 
+export const getRequestPortfolioUploadUrl = () => {
+
+
+
+
+  return `/api/photographer/portfolio/upload-url`
+}
+
+/**
+ * @summary Request upload ticket for a portfolio photo
+ */
+export const requestPortfolioUpload = async (photoUploadInput: PhotoUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<PhotoUploadTicket> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PhotoUploadTicket>(getRequestPortfolioUploadUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(photoUploadInput)
+  }
+);}
+
+
+
+
+
+export const getRequestPortfolioUploadMutationKey = () => ['requestPortfolioUpload'] as const;
+
+export const getRequestPortfolioUploadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestPortfolioUpload>>, TError,RequestPortfolioUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestPortfolioUpload>>, TError,RequestPortfolioUploadMutationVariables, TContext> => {
+
+const mutationKey = getRequestPortfolioUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestPortfolioUpload>>, RequestPortfolioUploadMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  requestPortfolioUpload(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestPortfolioUploadMutationResult = NonNullable<Awaited<ReturnType<typeof requestPortfolioUpload>>>
+    export type RequestPortfolioUploadMutationBody = BodyType<PhotoUploadInput>
+    export type RequestPortfolioUploadMutationError = ErrorType<unknown>
+    export type RequestPortfolioUploadMutationVariables = {data: BodyType<PhotoUploadInput>}
+
+    /**
+ * @summary Request upload ticket for a portfolio photo
+ */
+export const useRequestPortfolioUpload = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestPortfolioUpload>>, TError,RequestPortfolioUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestPortfolioUpload>>,
+        TError,
+        RequestPortfolioUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestPortfolioUploadMutationOptions(options), queryClient);
+    }
+
+export const getCreatePortfolioPhotoUrl = () => {
+
+
+
+
+  return `/api/photographer/portfolio`
+}
+
+/**
+ * @summary Register uploaded portfolio photo
+ */
+export const createPortfolioPhoto = async (portfolioPhotoCreateInput: PortfolioPhotoCreateInput, options?: Parameters<typeof customFetch>[1]): Promise<PortfolioPhoto> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PortfolioPhoto>(getCreatePortfolioPhotoUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(portfolioPhotoCreateInput)
+  }
+);}
+
+
+
+
+
+export const getCreatePortfolioPhotoMutationKey = () => ['createPortfolioPhoto'] as const;
+
+export const getCreatePortfolioPhotoMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPortfolioPhoto>>, TError,CreatePortfolioPhotoMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPortfolioPhoto>>, TError,CreatePortfolioPhotoMutationVariables, TContext> => {
+
+const mutationKey = getCreatePortfolioPhotoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPortfolioPhoto>>, CreatePortfolioPhotoMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createPortfolioPhoto(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePortfolioPhotoMutationResult = NonNullable<Awaited<ReturnType<typeof createPortfolioPhoto>>>
+    export type CreatePortfolioPhotoMutationBody = BodyType<PortfolioPhotoCreateInput>
+    export type CreatePortfolioPhotoMutationError = ErrorType<unknown>
+    export type CreatePortfolioPhotoMutationVariables = {data: BodyType<PortfolioPhotoCreateInput>}
+
+    /**
+ * @summary Register uploaded portfolio photo
+ */
+export const useCreatePortfolioPhoto = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPortfolioPhoto>>, TError,CreatePortfolioPhotoMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createPortfolioPhoto>>,
+        TError,
+        CreatePortfolioPhotoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreatePortfolioPhotoMutationOptions(options), queryClient);
+    }
+
+export const getReorderPortfolioPhotosUrl = () => {
+
+
+
+
+  return `/api/photographer/portfolio/reorder`
+}
+
+/**
+ * @summary Reorder portfolio photos
+ */
+export const reorderPortfolioPhotos = async (portfolioReorderInput: PortfolioReorderInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getReorderPortfolioPhotosUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(portfolioReorderInput)
+  }
+);}
+
+
+
+
+
+export const getReorderPortfolioPhotosMutationKey = () => ['reorderPortfolioPhotos'] as const;
+
+export const getReorderPortfolioPhotosMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reorderPortfolioPhotos>>, TError,ReorderPortfolioPhotosMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reorderPortfolioPhotos>>, TError,ReorderPortfolioPhotosMutationVariables, TContext> => {
+
+const mutationKey = getReorderPortfolioPhotosMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reorderPortfolioPhotos>>, ReorderPortfolioPhotosMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  reorderPortfolioPhotos(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReorderPortfolioPhotosMutationResult = NonNullable<Awaited<ReturnType<typeof reorderPortfolioPhotos>>>
+    export type ReorderPortfolioPhotosMutationBody = BodyType<PortfolioReorderInput>
+    export type ReorderPortfolioPhotosMutationError = ErrorType<unknown>
+    export type ReorderPortfolioPhotosMutationVariables = {data: BodyType<PortfolioReorderInput>}
+
+    /**
+ * @summary Reorder portfolio photos
+ */
+export const useReorderPortfolioPhotos = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reorderPortfolioPhotos>>, TError,ReorderPortfolioPhotosMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reorderPortfolioPhotos>>,
+        TError,
+        ReorderPortfolioPhotosMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReorderPortfolioPhotosMutationOptions(options), queryClient);
+    }
+
+export const getUpdatePortfolioPhotoUrl = (photoId: number,) => {
+
+
+
+
+  return `/api/photographer/portfolio/${photoId}`
+}
+
+/**
+ * @summary Update portfolio photo album or sort order
+ */
+export const updatePortfolioPhoto = async (photoId: number,
+    portfolioPhotoUpdateInput: PortfolioPhotoUpdateInput, options?: Parameters<typeof customFetch>[1]): Promise<PortfolioPhoto> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PortfolioPhoto>(getUpdatePortfolioPhotoUrl(photoId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(portfolioPhotoUpdateInput)
+  }
+);}
+
+
+
+
+
+export const getUpdatePortfolioPhotoMutationKey = () => ['updatePortfolioPhoto'] as const;
+
+export const getUpdatePortfolioPhotoMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePortfolioPhoto>>, TError,UpdatePortfolioPhotoMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePortfolioPhoto>>, TError,UpdatePortfolioPhotoMutationVariables, TContext> => {
+
+const mutationKey = getUpdatePortfolioPhotoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePortfolioPhoto>>, UpdatePortfolioPhotoMutationVariables> = (props) => {
+          const {photoId,data} = props ?? {};
+
+          return  updatePortfolioPhoto(photoId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePortfolioPhotoMutationResult = NonNullable<Awaited<ReturnType<typeof updatePortfolioPhoto>>>
+    export type UpdatePortfolioPhotoMutationBody = BodyType<PortfolioPhotoUpdateInput>
+    export type UpdatePortfolioPhotoMutationError = ErrorType<unknown>
+    export type UpdatePortfolioPhotoMutationVariables = {photoId: number;data: BodyType<PortfolioPhotoUpdateInput>}
+
+    /**
+ * @summary Update portfolio photo album or sort order
+ */
+export const useUpdatePortfolioPhoto = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePortfolioPhoto>>, TError,UpdatePortfolioPhotoMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updatePortfolioPhoto>>,
+        TError,
+        UpdatePortfolioPhotoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdatePortfolioPhotoMutationOptions(options), queryClient);
+    }
+
+export const getDeletePortfolioPhotoUrl = (photoId: number,) => {
+
+
+
+
+  return `/api/photographer/portfolio/${photoId}`
+}
+
+/**
+ * @summary Delete a portfolio photo
+ */
+export const deletePortfolioPhoto = async (photoId: number, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeletePortfolioPhotoUrl(photoId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePortfolioPhotoMutationKey = () => ['deletePortfolioPhoto'] as const;
+
+export const getDeletePortfolioPhotoMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePortfolioPhoto>>, TError,DeletePortfolioPhotoMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePortfolioPhoto>>, TError,DeletePortfolioPhotoMutationVariables, TContext> => {
+
+const mutationKey = getDeletePortfolioPhotoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePortfolioPhoto>>, DeletePortfolioPhotoMutationVariables> = (props) => {
+          const {photoId} = props ?? {};
+
+          return  deletePortfolioPhoto(photoId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePortfolioPhotoMutationResult = NonNullable<Awaited<ReturnType<typeof deletePortfolioPhoto>>>
+
+    export type DeletePortfolioPhotoMutationError = ErrorType<unknown>
+    export type DeletePortfolioPhotoMutationVariables = {photoId: number}
+
+    /**
+ * @summary Delete a portfolio photo
+ */
+export const useDeletePortfolioPhoto = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePortfolioPhoto>>, TError,DeletePortfolioPhotoMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deletePortfolioPhoto>>,
+        TError,
+        DeletePortfolioPhotoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeletePortfolioPhotoMutationOptions(options), queryClient);
+    }
+
+export const getListMyPrintSizesUrl = () => {
+
+
+
+
+  return `/api/photographer/print-sizes`
+}
+
+/**
+ * @summary List offered print sizes
+ */
+export const listMyPrintSizes = async ( options?: Parameters<typeof customFetch>[1]): Promise<PrintSize[]> => {
+
+  return customFetch<PrintSize[]>(getListMyPrintSizesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMyPrintSizesQueryKey = () => {
+    return [
+    `/api/photographer/print-sizes`
+    ] as const;
+    }
+
+
+export const getListMyPrintSizesQueryOptions = <TData = Awaited<ReturnType<typeof listMyPrintSizes>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyPrintSizes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMyPrintSizesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyPrintSizes>>> = ({ signal }) => listMyPrintSizes({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMyPrintSizes>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMyPrintSizesQueryResult = NonNullable<Awaited<ReturnType<typeof listMyPrintSizes>>>
+export type ListMyPrintSizesQueryError = ErrorType<unknown>
+
+
+export function useListMyPrintSizes<TData = Awaited<ReturnType<typeof listMyPrintSizes>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyPrintSizes>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyPrintSizes>>,
+          TError,
+          Awaited<ReturnType<typeof listMyPrintSizes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMyPrintSizes<TData = Awaited<ReturnType<typeof listMyPrintSizes>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyPrintSizes>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyPrintSizes>>,
+          TError,
+          Awaited<ReturnType<typeof listMyPrintSizes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMyPrintSizes<TData = Awaited<ReturnType<typeof listMyPrintSizes>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyPrintSizes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List offered print sizes
+ */
+
+export function useListMyPrintSizes<TData = Awaited<ReturnType<typeof listMyPrintSizes>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyPrintSizes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMyPrintSizesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreatePrintSizeUrl = () => {
+
+
+
+
+  return `/api/photographer/print-sizes`
+}
+
+/**
+ * @summary Add an offered print size
+ */
+export const createPrintSize = async (printSizeInput: PrintSizeInput, options?: Parameters<typeof customFetch>[1]): Promise<PrintSize> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PrintSize>(getCreatePrintSizeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(printSizeInput)
+  }
+);}
+
+
+
+
+
+export const getCreatePrintSizeMutationKey = () => ['createPrintSize'] as const;
+
+export const getCreatePrintSizeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPrintSize>>, TError,CreatePrintSizeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPrintSize>>, TError,CreatePrintSizeMutationVariables, TContext> => {
+
+const mutationKey = getCreatePrintSizeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPrintSize>>, CreatePrintSizeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createPrintSize(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePrintSizeMutationResult = NonNullable<Awaited<ReturnType<typeof createPrintSize>>>
+    export type CreatePrintSizeMutationBody = BodyType<PrintSizeInput>
+    export type CreatePrintSizeMutationError = ErrorType<unknown>
+    export type CreatePrintSizeMutationVariables = {data: BodyType<PrintSizeInput>}
+
+    /**
+ * @summary Add an offered print size
+ */
+export const useCreatePrintSize = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPrintSize>>, TError,CreatePrintSizeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createPrintSize>>,
+        TError,
+        CreatePrintSizeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreatePrintSizeMutationOptions(options), queryClient);
+    }
+
+export const getDeletePrintSizeUrl = (printSizeId: number,) => {
+
+
+
+
+  return `/api/photographer/print-sizes/${printSizeId}`
+}
+
+/**
+ * @summary Delete an offered print size
+ */
+export const deletePrintSize = async (printSizeId: number, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeletePrintSizeUrl(printSizeId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePrintSizeMutationKey = () => ['deletePrintSize'] as const;
+
+export const getDeletePrintSizeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePrintSize>>, TError,DeletePrintSizeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePrintSize>>, TError,DeletePrintSizeMutationVariables, TContext> => {
+
+const mutationKey = getDeletePrintSizeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePrintSize>>, DeletePrintSizeMutationVariables> = (props) => {
+          const {printSizeId} = props ?? {};
+
+          return  deletePrintSize(printSizeId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePrintSizeMutationResult = NonNullable<Awaited<ReturnType<typeof deletePrintSize>>>
+
+    export type DeletePrintSizeMutationError = ErrorType<unknown>
+    export type DeletePrintSizeMutationVariables = {printSizeId: number}
+
+    /**
+ * @summary Delete an offered print size
+ */
+export const useDeletePrintSize = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePrintSize>>, TError,DeletePrintSizeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deletePrintSize>>,
+        TError,
+        DeletePrintSizeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeletePrintSizeMutationOptions(options), queryClient);
+    }
+
 export const getListMyBookingsUrl = (params?: ListMyBookingsParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -2852,6 +3804,107 @@ export function useListBookingPhotos<TData = Awaited<ReturnType<typeof listBooki
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getListBookingPhotosQueryOptions(bookingId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDownloadBookingPhotosArchiveUrl = (bookingId: number,) => {
+
+
+
+
+  return `/api/bookings/${bookingId}/photos/archive`
+}
+
+/**
+ * @summary Download all delivered photos as a ZIP archive
+ */
+export const downloadBookingPhotosArchive = async (bookingId: number, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadBookingPhotosArchiveUrl(bookingId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadBookingPhotosArchiveQueryKey = (bookingId: number,) => {
+    return [
+    `/api/bookings/${bookingId}/photos/archive`
+    ] as const;
+    }
+
+
+export const getDownloadBookingPhotosArchiveQueryOptions = <TData = Awaited<ReturnType<typeof downloadBookingPhotosArchive>>, TError = ErrorType<unknown>>(bookingId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadBookingPhotosArchive>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadBookingPhotosArchiveQueryKey(bookingId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadBookingPhotosArchive>>> = ({ signal }) => downloadBookingPhotosArchive(bookingId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: bookingId !== null && bookingId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadBookingPhotosArchive>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type DownloadBookingPhotosArchiveQueryResult = NonNullable<Awaited<ReturnType<typeof downloadBookingPhotosArchive>>>
+export type DownloadBookingPhotosArchiveQueryError = ErrorType<unknown>
+
+
+export function useDownloadBookingPhotosArchive<TData = Awaited<ReturnType<typeof downloadBookingPhotosArchive>>, TError = ErrorType<unknown>>(
+ bookingId: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadBookingPhotosArchive>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadBookingPhotosArchive>>,
+          TError,
+          Awaited<ReturnType<typeof downloadBookingPhotosArchive>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDownloadBookingPhotosArchive<TData = Awaited<ReturnType<typeof downloadBookingPhotosArchive>>, TError = ErrorType<unknown>>(
+ bookingId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadBookingPhotosArchive>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadBookingPhotosArchive>>,
+          TError,
+          Awaited<ReturnType<typeof downloadBookingPhotosArchive>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDownloadBookingPhotosArchive<TData = Awaited<ReturnType<typeof downloadBookingPhotosArchive>>, TError = ErrorType<unknown>>(
+ bookingId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadBookingPhotosArchive>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Download all delivered photos as a ZIP archive
+ */
+
+export function useDownloadBookingPhotosArchive<TData = Awaited<ReturnType<typeof downloadBookingPhotosArchive>>, TError = ErrorType<unknown>>(
+ bookingId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadBookingPhotosArchive>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getDownloadBookingPhotosArchiveQueryOptions(bookingId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -4502,4 +5555,308 @@ export function useListAuditLog<TData = Awaited<ReturnType<typeof listAuditLog>>
 
 
 
+
+export const getListAdminUsersUrl = (params?: ListAdminUsersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/users?${stringifiedParams}` : `/api/admin/users`
+}
+
+/**
+ * @summary List platform users for administration
+ */
+export const listAdminUsers = async (params?: ListAdminUsersParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminUser[]> => {
+
+  return customFetch<AdminUser[]>(getListAdminUsersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminUsersQueryKey = (params?: ListAdminUsersParams,) => {
+    return [
+    `/api/admin/users`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminUsersQueryOptions = <TData = Awaited<ReturnType<typeof listAdminUsers>>, TError = ErrorType<unknown>>(params?: ListAdminUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminUsers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminUsersQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminUsers>>> = ({ signal }) => listAdminUsers(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminUsers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminUsersQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminUsers>>>
+export type ListAdminUsersQueryError = ErrorType<unknown>
+
+
+export function useListAdminUsers<TData = Awaited<ReturnType<typeof listAdminUsers>>, TError = ErrorType<unknown>>(
+ params: undefined |  ListAdminUsersParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminUsers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminUsers>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAdminUsers<TData = Awaited<ReturnType<typeof listAdminUsers>>, TError = ErrorType<unknown>>(
+ params?: ListAdminUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminUsers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminUsers>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAdminUsers<TData = Awaited<ReturnType<typeof listAdminUsers>>, TError = ErrorType<unknown>>(
+ params?: ListAdminUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminUsers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List platform users for administration
+ */
+
+export function useListAdminUsers<TData = Awaited<ReturnType<typeof listAdminUsers>>, TError = ErrorType<unknown>>(
+ params?: ListAdminUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminUsers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminUsersQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListBreachAffectedUsersUrl = (params?: ListBreachAffectedUsersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/breach-affected-users?${stringifiedParams}` : `/api/admin/breach-affected-users`
+}
+
+/**
+ * @summary List users affected by a security incident (PDPL Art. 17)
+ */
+export const listBreachAffectedUsers = async (params?: ListBreachAffectedUsersParams, options?: Parameters<typeof customFetch>[1]): Promise<BreachAffectedUser[]> => {
+
+  return customFetch<BreachAffectedUser[]>(getListBreachAffectedUsersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListBreachAffectedUsersQueryKey = (params?: ListBreachAffectedUsersParams,) => {
+    return [
+    `/api/admin/breach-affected-users`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListBreachAffectedUsersQueryOptions = <TData = Awaited<ReturnType<typeof listBreachAffectedUsers>>, TError = ErrorType<unknown>>(params?: ListBreachAffectedUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBreachAffectedUsers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListBreachAffectedUsersQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listBreachAffectedUsers>>> = ({ signal }) => listBreachAffectedUsers(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listBreachAffectedUsers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListBreachAffectedUsersQueryResult = NonNullable<Awaited<ReturnType<typeof listBreachAffectedUsers>>>
+export type ListBreachAffectedUsersQueryError = ErrorType<unknown>
+
+
+export function useListBreachAffectedUsers<TData = Awaited<ReturnType<typeof listBreachAffectedUsers>>, TError = ErrorType<unknown>>(
+ params: undefined |  ListBreachAffectedUsersParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBreachAffectedUsers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBreachAffectedUsers>>,
+          TError,
+          Awaited<ReturnType<typeof listBreachAffectedUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBreachAffectedUsers<TData = Awaited<ReturnType<typeof listBreachAffectedUsers>>, TError = ErrorType<unknown>>(
+ params?: ListBreachAffectedUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBreachAffectedUsers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBreachAffectedUsers>>,
+          TError,
+          Awaited<ReturnType<typeof listBreachAffectedUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBreachAffectedUsers<TData = Awaited<ReturnType<typeof listBreachAffectedUsers>>, TError = ErrorType<unknown>>(
+ params?: ListBreachAffectedUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBreachAffectedUsers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List users affected by a security incident (PDPL Art. 17)
+ */
+
+export function useListBreachAffectedUsers<TData = Awaited<ReturnType<typeof listBreachAffectedUsers>>, TError = ErrorType<unknown>>(
+ params?: ListBreachAffectedUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBreachAffectedUsers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListBreachAffectedUsersQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getNotifyBreachAffectedUsersUrl = () => {
+
+
+
+
+  return `/api/admin/breach-notify`
+}
+
+/**
+ * @summary Queue 24-hour PDPL data breach notification
+ */
+export const notifyBreachAffectedUsers = async (breachNotifyInput: BreachNotifyInput, options?: Parameters<typeof customFetch>[1]): Promise<BreachNotifyResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BreachNotifyResult>(getNotifyBreachAffectedUsersUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(breachNotifyInput)
+  }
+);}
+
+
+
+
+
+export const getNotifyBreachAffectedUsersMutationKey = () => ['notifyBreachAffectedUsers'] as const;
+
+export const getNotifyBreachAffectedUsersMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof notifyBreachAffectedUsers>>, TError,NotifyBreachAffectedUsersMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof notifyBreachAffectedUsers>>, TError,NotifyBreachAffectedUsersMutationVariables, TContext> => {
+
+const mutationKey = getNotifyBreachAffectedUsersMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof notifyBreachAffectedUsers>>, NotifyBreachAffectedUsersMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  notifyBreachAffectedUsers(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type NotifyBreachAffectedUsersMutationResult = NonNullable<Awaited<ReturnType<typeof notifyBreachAffectedUsers>>>
+    export type NotifyBreachAffectedUsersMutationBody = BodyType<BreachNotifyInput>
+    export type NotifyBreachAffectedUsersMutationError = ErrorType<unknown>
+    export type NotifyBreachAffectedUsersMutationVariables = {data: BodyType<BreachNotifyInput>}
+
+    /**
+ * @summary Queue 24-hour PDPL data breach notification
+ */
+export const useNotifyBreachAffectedUsers = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof notifyBreachAffectedUsers>>, TError,NotifyBreachAffectedUsersMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof notifyBreachAffectedUsers>>,
+        TError,
+        NotifyBreachAffectedUsersMutationVariables,
+        TContext
+      > => {
+      return useMutation(getNotifyBreachAffectedUsersMutationOptions(options), queryClient);
+    }
 

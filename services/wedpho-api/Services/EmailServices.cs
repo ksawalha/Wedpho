@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Mail;
+using Microsoft.EntityFrameworkCore;
 using Wedpho.Api.Data;
 using Wedpho.Api.Domain;
 

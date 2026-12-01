@@ -12,4 +12,6 @@ export interface Notification {
   message: string;
   createdAt: Date;
   read: boolean;
+  /** @nullable */
+  link?: string | null;
 }

@@ -32,6 +32,7 @@ export const ListPhotographersQueryParams = zod.object({
   "search": zod.coerce.string().optional(),
   "style": zod.coerce.string().optional(),
   "service": zod.coerce.string().optional(),
+  "area": zod.coerce.string().optional(),
   "eventDate": zod.date().optional(),
   "minPrice": zod.coerce.number().min(listPhotographersQueryMinPriceMin).optional(),
   "maxPrice": zod.coerce.number().min(listPhotographersQueryMaxPriceMin).optional(),
@@ -207,12 +208,14 @@ export const GetPhotographerResponse = zod.object({
   "contactDetails": zod.string().nullish(),
   "approvalStatus": zod.enum(['Pending', 'Approved', 'Rejected']).optional(),
   "rejectionReason": zod.string().nullish(),
+  "existingWorkLinks": zod.array(zod.string()).optional(),
   "portfolioPhotos": zod.array(zod.object({
   "id": zod.int(),
   "objectKey": zod.string(),
   "previewUrl": zod.string().nullish(),
   "album": zod.string(),
-  "sortOrder": zod.int()
+  "sortOrder": zod.int(),
+  "fileName": zod.string().optional()
 })).optional(),
   "packages": zod.array(zod.object({
   "id": zod.int(),
@@ -328,6 +331,28 @@ export const DeleteMyAccountResponse = zod.void()
 
 
 /**
+ * @summary Export personal profile and booking data
+ */
+export const ExportMyDataResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Mark a notification as read
+ */
+export const MarkNotificationReadParams = zod.object({
+  "notificationId": zod.coerce.number().int()
+})
+
+export const MarkNotificationReadResponse = zod.void()
+
+
+/**
+ * @summary Mark all notifications as read
+ */
+export const MarkAllNotificationsReadResponse = zod.void()
+
+
+/**
  * @summary Get role-specific dashboard summary
  */
 export const GetDashboardResponse = zod.object({
@@ -340,7 +365,8 @@ export const GetDashboardResponse = zod.object({
   "title": zod.string(),
   "message": zod.string(),
   "createdAt": zod.coerce.date(),
-  "read": zod.boolean()
+  "read": zod.boolean(),
+  "link": zod.string().nullish()
 })),
   "bookings": zod.array(zod.object({
   "id": zod.int(),
@@ -348,7 +374,10 @@ export const GetDashboardResponse = zod.object({
   "photographerId": zod.int(),
   "photographerName": zod.string(),
   "coupleNames": zod.string(),
+  "coupleEmail": zod.string().nullish(),
+  "couplePhone": zod.string().nullish(),
   "packageId": zod.int().nullish(),
+  "packageName": zod.string().nullish(),
   "requestType": zod.enum(['Package', 'Custom']),
   "eventDate": zod.coerce.date(),
   "locations": zod.array(zod.string()),
@@ -364,7 +393,9 @@ export const GetDashboardResponse = zod.object({
   "status": zod.enum(['Pending', 'Quoted', 'Confirmed', 'Declined', 'Cancelled', 'Completed']),
   "quotePriceJod": zod.number().nullish(),
   "quoteConditions": zod.string().nullish(),
-  "photosDelivered": zod.boolean()
+  "photosDelivered": zod.boolean(),
+  "quoteAccepted": zod.boolean().optional(),
+  "hasReview": zod.boolean().optional()
 }))
 })
 
@@ -395,12 +426,14 @@ export const GetMyPhotographerProfileResponse = zod.object({
   "contactDetails": zod.string().nullish(),
   "approvalStatus": zod.enum(['Pending', 'Approved', 'Rejected']).optional(),
   "rejectionReason": zod.string().nullish(),
+  "existingWorkLinks": zod.array(zod.string()).optional(),
   "portfolioPhotos": zod.array(zod.object({
   "id": zod.int(),
   "objectKey": zod.string(),
   "previewUrl": zod.string().nullish(),
   "album": zod.string(),
-  "sortOrder": zod.int()
+  "sortOrder": zod.int(),
+  "fileName": zod.string().optional()
 })).optional(),
   "packages": zod.array(zod.object({
   "id": zod.int(),
@@ -466,12 +499,14 @@ export const UpdateMyPhotographerProfileResponse = zod.object({
   "contactDetails": zod.string().nullish(),
   "approvalStatus": zod.enum(['Pending', 'Approved', 'Rejected']).optional(),
   "rejectionReason": zod.string().nullish(),
+  "existingWorkLinks": zod.array(zod.string()).optional(),
   "portfolioPhotos": zod.array(zod.object({
   "id": zod.int(),
   "objectKey": zod.string(),
   "previewUrl": zod.string().nullish(),
   "album": zod.string(),
-  "sortOrder": zod.int()
+  "sortOrder": zod.int(),
+  "fileName": zod.string().optional()
 })).optional(),
   "packages": zod.array(zod.object({
   "id": zod.int(),
@@ -625,10 +660,133 @@ export const RemoveUnavailableDateResponse = zod.void()
 
 
 /**
+ * @summary Request upload ticket for a portfolio photo
+ */
+export const requestPortfolioUploadBodyFileNameMax = 255;
+
+export const requestPortfolioUploadBodySizeBytesMax = 104857600;
+
+
+
+export const RequestPortfolioUploadBody = zod.object({
+  "fileName": zod.string().min(1).max(requestPortfolioUploadBodyFileNameMax),
+  "contentType": zod.string(),
+  "sizeBytes": zod.int().min(1).max(requestPortfolioUploadBodySizeBytesMax)
+})
+
+export const RequestPortfolioUploadResponse = zod.object({
+  "uploadUrl": zod.url(),
+  "objectKey": zod.string(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Register uploaded portfolio photo
+ */
+export const CreatePortfolioPhotoBody = zod.object({
+  "objectKey": zod.string(),
+  "fileName": zod.string(),
+  "album": zod.string(),
+  "sortOrder": zod.int()
+})
+
+export const CreatePortfolioPhotoResponse = zod.object({
+  "id": zod.int(),
+  "objectKey": zod.string(),
+  "previewUrl": zod.string().nullish(),
+  "album": zod.string(),
+  "sortOrder": zod.int(),
+  "fileName": zod.string().optional()
+})
+
+
+/**
+ * @summary Reorder portfolio photos
+ */
+export const ReorderPortfolioPhotosBody = zod.object({
+  "photoIds": zod.array(zod.int())
+})
+
+export const ReorderPortfolioPhotosResponse = zod.void()
+
+
+/**
+ * @summary Update portfolio photo album or sort order
+ */
+export const UpdatePortfolioPhotoParams = zod.object({
+  "photoId": zod.coerce.number().int()
+})
+
+export const UpdatePortfolioPhotoBody = zod.object({
+  "album": zod.string().nullish(),
+  "sortOrder": zod.int().nullish()
+})
+
+export const UpdatePortfolioPhotoResponse = zod.object({
+  "id": zod.int(),
+  "objectKey": zod.string(),
+  "previewUrl": zod.string().nullish(),
+  "album": zod.string(),
+  "sortOrder": zod.int(),
+  "fileName": zod.string().optional()
+})
+
+
+/**
+ * @summary Delete a portfolio photo
+ */
+export const DeletePortfolioPhotoParams = zod.object({
+  "photoId": zod.coerce.number().int()
+})
+
+export const DeletePortfolioPhotoResponse = zod.void()
+
+
+/**
+ * @summary List offered print sizes
+ */
+export const ListMyPrintSizesResponseItem = zod.object({
+  "id": zod.int(),
+  "label": zod.string()
+})
+export const ListMyPrintSizesResponse = zod.array(ListMyPrintSizesResponseItem)
+
+
+/**
+ * @summary Add an offered print size
+ */
+export const createPrintSizeBodyLabelMax = 64;
+
+
+
+export const CreatePrintSizeBody = zod.object({
+  "label": zod.string().min(1).max(createPrintSizeBodyLabelMax)
+})
+
+export const CreatePrintSizeResponse = zod.object({
+  "id": zod.int(),
+  "label": zod.string()
+})
+
+
+/**
+ * @summary Delete an offered print size
+ */
+export const DeletePrintSizeParams = zod.object({
+  "printSizeId": zod.coerce.number().int()
+})
+
+export const DeletePrintSizeResponse = zod.void()
+
+
+/**
  * @summary List current user's bookings
  */
 export const ListMyBookingsQueryParams = zod.object({
-  "status": zod.coerce.string().optional()
+  "status": zod.coerce.string().optional(),
+  "search": zod.coerce.string().optional(),
+  "eventDate": zod.date().optional()
 })
 
 export const ListMyBookingsResponseItem = zod.object({
@@ -637,7 +795,10 @@ export const ListMyBookingsResponseItem = zod.object({
   "photographerId": zod.int(),
   "photographerName": zod.string(),
   "coupleNames": zod.string(),
+  "coupleEmail": zod.string().nullish(),
+  "couplePhone": zod.string().nullish(),
   "packageId": zod.int().nullish(),
+  "packageName": zod.string().nullish(),
   "requestType": zod.enum(['Package', 'Custom']),
   "eventDate": zod.coerce.date(),
   "locations": zod.array(zod.string()),
@@ -653,7 +814,9 @@ export const ListMyBookingsResponseItem = zod.object({
   "status": zod.enum(['Pending', 'Quoted', 'Confirmed', 'Declined', 'Cancelled', 'Completed']),
   "quotePriceJod": zod.number().nullish(),
   "quoteConditions": zod.string().nullish(),
-  "photosDelivered": zod.boolean()
+  "photosDelivered": zod.boolean(),
+  "quoteAccepted": zod.boolean().optional(),
+  "hasReview": zod.boolean().optional()
 })
 export const ListMyBookingsResponse = zod.array(ListMyBookingsResponseItem)
 
@@ -687,7 +850,10 @@ export const CreateBookingResponse = zod.object({
   "photographerId": zod.int(),
   "photographerName": zod.string(),
   "coupleNames": zod.string(),
+  "coupleEmail": zod.string().nullish(),
+  "couplePhone": zod.string().nullish(),
   "packageId": zod.int().nullish(),
+  "packageName": zod.string().nullish(),
   "requestType": zod.enum(['Package', 'Custom']),
   "eventDate": zod.coerce.date(),
   "locations": zod.array(zod.string()),
@@ -703,7 +869,9 @@ export const CreateBookingResponse = zod.object({
   "status": zod.enum(['Pending', 'Quoted', 'Confirmed', 'Declined', 'Cancelled', 'Completed']),
   "quotePriceJod": zod.number().nullish(),
   "quoteConditions": zod.string().nullish(),
-  "photosDelivered": zod.boolean()
+  "photosDelivered": zod.boolean(),
+  "quoteAccepted": zod.boolean().optional(),
+  "hasReview": zod.boolean().optional()
 })
 
 
@@ -720,7 +888,10 @@ export const GetBookingResponse = zod.object({
   "photographerId": zod.int(),
   "photographerName": zod.string(),
   "coupleNames": zod.string(),
+  "coupleEmail": zod.string().nullish(),
+  "couplePhone": zod.string().nullish(),
   "packageId": zod.int().nullish(),
+  "packageName": zod.string().nullish(),
   "requestType": zod.enum(['Package', 'Custom']),
   "eventDate": zod.coerce.date(),
   "locations": zod.array(zod.string()),
@@ -736,7 +907,9 @@ export const GetBookingResponse = zod.object({
   "status": zod.enum(['Pending', 'Quoted', 'Confirmed', 'Declined', 'Cancelled', 'Completed']),
   "quotePriceJod": zod.number().nullish(),
   "quoteConditions": zod.string().nullish(),
-  "photosDelivered": zod.boolean()
+  "photosDelivered": zod.boolean(),
+  "quoteAccepted": zod.boolean().optional(),
+  "hasReview": zod.boolean().optional()
 })
 
 
@@ -756,7 +929,7 @@ export const actOnBookingBodyCancelReasonMax = 500;
 
 
 export const ActOnBookingBody = zod.object({
-  "action": zod.enum(['quote', 'accept-package', 'accept-quote', 'decline', 'withdraw', 'cancel', 'complete']),
+  "action": zod.enum(['quote', 'accept-package', 'accept-quote', 'confirm-second-booking', 'reject-second-booking', 'decline', 'withdraw', 'cancel', 'deliver-photos', 'complete']),
   "quotePriceJod": zod.number().min(actOnBookingBodyQuotePriceJodMin).optional(),
   "quoteConditions": zod.string().max(actOnBookingBodyQuoteConditionsMax).optional(),
   "cancelReason": zod.string().min(1).max(actOnBookingBodyCancelReasonMax).optional(),
@@ -770,7 +943,10 @@ export const ActOnBookingResponse = zod.object({
   "photographerId": zod.int(),
   "photographerName": zod.string(),
   "coupleNames": zod.string(),
+  "coupleEmail": zod.string().nullish(),
+  "couplePhone": zod.string().nullish(),
   "packageId": zod.int().nullish(),
+  "packageName": zod.string().nullish(),
   "requestType": zod.enum(['Package', 'Custom']),
   "eventDate": zod.coerce.date(),
   "locations": zod.array(zod.string()),
@@ -786,7 +962,9 @@ export const ActOnBookingResponse = zod.object({
   "status": zod.enum(['Pending', 'Quoted', 'Confirmed', 'Declined', 'Cancelled', 'Completed']),
   "quotePriceJod": zod.number().nullish(),
   "quoteConditions": zod.string().nullish(),
-  "photosDelivered": zod.boolean()
+  "photosDelivered": zod.boolean(),
+  "quoteAccepted": zod.boolean().optional(),
+  "hasReview": zod.boolean().optional()
 })
 
 
@@ -807,6 +985,16 @@ export const ListBookingPhotosResponseItem = zod.object({
   "downloadUrl": zod.string().nullish()
 })
 export const ListBookingPhotosResponse = zod.array(ListBookingPhotosResponseItem)
+
+
+/**
+ * @summary Download all delivered photos as a ZIP archive
+ */
+export const DownloadBookingPhotosArchiveParams = zod.object({
+  "bookingId": zod.coerce.number().int()
+})
+
+export const DownloadBookingPhotosArchiveResponse = zod.unknown()
 
 
 /**
@@ -1077,7 +1265,9 @@ export const GetAdminDashboardResponse = zod.object({
   "requests": zod.int(),
   "confirmedBookings": zod.int(),
   "completedBookings": zod.int(),
-  "reportedReviews": zod.int()
+  "reportedReviews": zod.int(),
+  "couples": zod.int().optional(),
+  "blockedUsers": zod.int().optional()
 })
 
 
@@ -1107,12 +1297,14 @@ export const ListPhotographerRegistrationsResponseItem = zod.object({
   "contactDetails": zod.string().nullish(),
   "approvalStatus": zod.enum(['Pending', 'Approved', 'Rejected']).optional(),
   "rejectionReason": zod.string().nullish(),
+  "existingWorkLinks": zod.array(zod.string()).optional(),
   "portfolioPhotos": zod.array(zod.object({
   "id": zod.int(),
   "objectKey": zod.string(),
   "previewUrl": zod.string().nullish(),
   "album": zod.string(),
-  "sortOrder": zod.int()
+  "sortOrder": zod.int(),
+  "fileName": zod.string().optional()
 })).optional(),
   "packages": zod.array(zod.object({
   "id": zod.int(),
@@ -1169,12 +1361,14 @@ export const DecidePhotographerRegistrationResponse = zod.object({
   "contactDetails": zod.string().nullish(),
   "approvalStatus": zod.enum(['Pending', 'Approved', 'Rejected']).optional(),
   "rejectionReason": zod.string().nullish(),
+  "existingWorkLinks": zod.array(zod.string()).optional(),
   "portfolioPhotos": zod.array(zod.object({
   "id": zod.int(),
   "objectKey": zod.string(),
   "previewUrl": zod.string().nullish(),
   "album": zod.string(),
-  "sortOrder": zod.int()
+  "sortOrder": zod.int(),
+  "fileName": zod.string().optional()
 })).optional(),
   "packages": zod.array(zod.object({
   "id": zod.int(),
@@ -1263,5 +1457,63 @@ export const ListAuditLogResponseItem = zod.object({
   "actionTime": zod.coerce.date()
 })
 export const ListAuditLogResponse = zod.array(ListAuditLogResponseItem)
+
+
+/**
+ * @summary List platform users for administration
+ */
+export const ListAdminUsersQueryParams = zod.object({
+  "search": zod.coerce.string().optional(),
+  "role": zod.coerce.string().optional()
+})
+
+export const ListAdminUsersResponseItem = zod.object({
+  "id": zod.int(),
+  "fullName": zod.string(),
+  "email": zod.string(),
+  "phone": zod.string().nullish(),
+  "role": zod.string(),
+  "emailConfirmed": zod.boolean(),
+  "isBlocked": zod.boolean(),
+  "blockReason": zod.string().nullish(),
+  "consentGiven": zod.boolean(),
+  "photographerApprovalStatus": zod.string().nullish()
+})
+export const ListAdminUsersResponse = zod.array(ListAdminUsersResponseItem)
+
+
+/**
+ * @summary List users affected by a security incident (PDPL Art. 17)
+ */
+export const ListBreachAffectedUsersQueryParams = zod.object({
+  "role": zod.coerce.string().optional()
+})
+
+export const ListBreachAffectedUsersResponseItem = zod.object({
+  "id": zod.int(),
+  "fullName": zod.string(),
+  "email": zod.string(),
+  "phone": zod.string().nullish(),
+  "role": zod.string(),
+  "consentGiven": zod.boolean()
+})
+export const ListBreachAffectedUsersResponse = zod.array(ListBreachAffectedUsersResponseItem)
+
+
+/**
+ * @summary Queue 24-hour PDPL data breach notification
+ */
+export const NotifyBreachAffectedUsersBody = zod.object({
+  "incidentSummary": zod.string(),
+  "recommendedAction": zod.string(),
+  "userIds": zod.array(zod.int()).nullish(),
+  "confirm": zod.boolean()
+})
+
+export const NotifyBreachAffectedUsersResponse = zod.object({
+  "notifiedCount": zod.int(),
+  "recordedAt": zod.coerce.date(),
+  "message": zod.string()
+})
 
 
