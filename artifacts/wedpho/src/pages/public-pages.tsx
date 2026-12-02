@@ -90,39 +90,39 @@ export function HomePage() {
 
   return (
     <div className="mx-auto max-w-[1440px] px-5 pb-10 md:px-10">
-      <section className="relative mt-5 grid min-h-[520px] overflow-hidden rounded-[28px] bg-[#d9cbbb] md:mt-8 md:min-h-[600px] md:grid-cols-[1fr_.92fr]">
-        <div className="relative z-10 flex flex-col justify-center px-7 py-12 md:px-16 md:py-16">
-          <div className="mb-7 flex items-center gap-3">
+      <section className="relative mt-3 grid min-h-[calc(100dvh-96px)] overflow-hidden rounded-[28px] bg-[#d9cbbb] md:mt-4 md:h-[calc(100dvh-104px)] md:max-h-[680px] md:min-h-[460px] md:grid-cols-[1fr_.92fr]">
+        <div className="relative z-10 flex flex-col justify-center px-6 py-7 md:px-12 md:py-8 lg:px-14">
+          <div className="mb-4 flex items-center gap-3">
             <span className="h-px w-9 bg-accent" />
             <span className="font-mono text-[10px] uppercase tracking-[.2em] text-primary">
               {t('heroEyebrow')}
             </span>
           </div>
-          <h1 className="max-w-[650px] font-editorial text-[clamp(3.1rem,6.5vw,6.2rem)] leading-[.95] tracking-[-.035em] text-primary">
+          <h1 className="max-w-[620px] font-editorial text-[clamp(2.4rem,4.9vw,4.9rem)] leading-[.84] tracking-[-.035em] text-primary rtl:leading-[.88] rtl:tracking-normal">
             {t('heroTitle1')}
             <br />
-            <em>{t('heroTitleEm')}</em>
+            <em className="rtl:not-italic rtl:text-accent">{t('heroTitleEm')}</em>
             <br />
             {t('heroTitle2')}
           </h1>
-          <p className="mt-7 max-w-md text-sm leading-7 text-primary/75 md:text-base">{t('heroSub')}</p>
-          <div className="mt-8 flex flex-wrap gap-3">
+          <p className="mt-4 max-w-md text-sm leading-6 text-primary/75 md:text-[15px]">{t('heroSub')}</p>
+          <div className="mt-5 flex flex-wrap gap-3">
             <a
               href="#photographers"
-              className="rounded-full bg-primary px-6 py-3.5 text-xs font-semibold text-primary-foreground transition hover:-translate-y-0.5"
+              className="rounded-full bg-primary px-6 py-3 text-xs font-semibold text-primary-foreground transition hover:-translate-y-0.5"
               data-testid="link-explore-photographers"
             >
               {t('findPhotographer')} <ArrowRight size={15} className="inline ltr:ml-2 rtl:mr-2 rtl:rotate-180" />
             </a>
             <Link
               href="/sign-up"
-              className="rounded-full border border-primary/25 bg-white/20 px-6 py-3.5 text-xs font-semibold text-primary"
+              className="rounded-full border border-primary/25 bg-white/20 px-6 py-3 text-xs font-semibold text-primary"
               data-testid="link-photographer-join"
             >
               {t('imPhotographer')}
             </Link>
           </div>
-          <div className="mt-12 flex flex-wrap items-center gap-4 text-[11px] text-primary/70">
+          <div className="mt-6 flex flex-wrap items-center gap-4 text-[11px] text-primary/70">
             <span className="flex items-center gap-2">
               <ShieldCheck size={15} /> {t('trustVetted')}
             </span>
@@ -132,7 +132,7 @@ export function HomePage() {
             <span>{t('trustDelivery')}</span>
           </div>
         </div>
-        <div className="relative min-h-[320px] md:min-h-0">
+        <div className="relative min-h-[210px] md:min-h-0">
           <img
             src={fallbackImages[0]}
             alt={bi('A quiet wedding portrait in warm evening light', 'صورة زفاف هادئة في إضاءة المساء الدافئة')}
@@ -143,7 +143,7 @@ export function HomePage() {
             {t('heroCaption')}
           </div>
         </div>
-        <div className="absolute top-8 hidden h-20 w-20 rotate-12 items-center justify-center whitespace-pre-line rounded-full border border-primary/30 text-center font-editorial text-lg leading-4 text-primary md:flex ltr:right-8 rtl:left-8">
+        <div className="absolute top-8 hidden h-20 w-20 rotate-12 items-center justify-center whitespace-pre-line rounded-full border border-primary/30 text-center font-editorial text-lg leading-4 text-primary md:flex ltr:right-8 rtl:left-8 rtl:text-sm rtl:leading-5">
           {t('heroStamp')}
         </div>
       </section>
@@ -386,7 +386,7 @@ export function HomePage() {
       <section className="grid items-center gap-8 py-20 md:grid-cols-[1fr_1fr] md:py-24">
         <div className="grid grid-cols-2 gap-3">
           <img
-            src={fallbackImages[1]}
+            src={`${import.meta.env.BASE_URL}images/ceremony-detail.jpg`}
             alt={bi('Wedding ceremony detail', 'تفاصيل حفل الزفاف')}
             className="mt-10 h-56 w-full rounded-2xl object-cover"
           />
@@ -468,20 +468,21 @@ export function PhotographerPage() {
 
   const onSubmit = form.handleSubmit((values) => {
     const chosenPackageId = requestType === 'Package' ? selectedPackage ?? p?.packages?.[0]?.id ?? null : null;
+    const isPackage = Boolean(chosenPackageId);
     create.mutate(
       {
         data: {
           photographerId: id,
           packageId: chosenPackageId,
-          requestType: chosenPackageId ? 'Package' : 'Custom',
+          requestType: isPackage ? 'Package' : 'Custom',
           eventDate: values.eventDate,
           locations: values.location
             .split(',')
             .map((x) => x.trim())
             .filter(Boolean),
-          receptionIncluded,
-          services: selectedServices.length > 0 ? selectedServices : ['Photography'],
-          estimatedHours: Number(values.hours),
+          receptionIncluded: isPackage ? false : receptionIncluded,
+          services: isPackage ? [] : selectedServices.length > 0 ? selectedServices : ['Photography'],
+          estimatedHours: isPackage ? 0 : Number(values.hours),
           notes: values.notes || null,
         },
       },
@@ -829,25 +830,37 @@ export function PhotographerPage() {
                     </div>
                   )}
 
-                  {requestType === 'Package' && (p.packages?.length ?? 0) > 0 && (
-                    <label className="grid gap-1.5 text-xs sm:col-span-2">
-                      {t('selectPackageLabel')}
-                      <select
-                        value={selectedPackage ?? ''}
-                        onChange={(e) => setSelectedPackage(Number(e.target.value))}
-                        className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
-                        data-testid="select-booking-package"
-                      >
-                        {p.packages!.map((pkg) => (
-                          <option key={pkg.id} value={pkg.id}>
-                            {pkg.name} — {pkg.priceJod} JOD ({pkg.priceType})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
+                  {requestType === 'Package' && (p.packages?.length ?? 0) > 0 && (() => {
+                    const activePkg = p.packages!.find((pkg) => pkg.id === (selectedPackage ?? p.packages![0].id)) ?? p.packages![0];
+                    return (
+                      <div className="space-y-3 sm:col-span-2">
+                        <label className="grid gap-1.5 text-xs">
+                          {t('selectPackageLabel')}
+                          <select
+                            value={activePkg.id}
+                            onChange={(e) => setSelectedPackage(Number(e.target.value))}
+                            className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
+                            data-testid="select-booking-package"
+                          >
+                            {p.packages!.map((pkg) => (
+                              <option key={pkg.id} value={pkg.id}>
+                                {pkg.name} — {pkg.priceJod} JOD ({pkg.priceType})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <div className="rounded-xl bg-secondary/55 p-3 text-xs text-muted-foreground" data-testid="card-preset-package-summary">
+                          <p className="font-semibold text-foreground">{activePkg.name} · {activePkg.priceJod} JOD</p>
+                          {activePkg.description && <p className="mt-1">{activePkg.description}</p>}
+                          {activePkg.inclusions.length > 0 && (
+                            <p className="mt-1 text-[11px]">{activePkg.inclusions.join(' · ')}</p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
-                  <label className="grid gap-1.5 text-xs">
+                  <label className={`grid gap-1.5 text-xs ${requestType === 'Package' ? 'sm:col-span-2' : ''}`}>
                     {t('eventDateLabel')}
                     <input
                       type="date"
@@ -857,41 +870,45 @@ export function PhotographerPage() {
                     />
                   </label>
 
-                  <label className="grid gap-1.5 text-xs">
-                    {t('estimatedHoursLabel')}
-                    <input
-                      type="number"
-                      min="1"
-                      max="24"
-                      {...form.register('hours', { required: true })}
-                      className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
-                      data-testid="input-booking-hours"
-                    />
-                  </label>
+                  {requestType === 'Custom' && (
+                    <>
+                      <label className="grid gap-1.5 text-xs">
+                        {t('estimatedHoursLabel')}
+                        <input
+                          type="number"
+                          min="1"
+                          max="24"
+                          {...form.register('hours', { required: true })}
+                          className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
+                          data-testid="input-booking-hours"
+                        />
+                      </label>
 
-                  <div className="sm:col-span-2">
-                    <p className="mb-2 text-xs">{t('eventScopeLabel')}</p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border p-3 text-xs">
-                        <input
-                          type="radio"
-                          checked={receptionIncluded}
-                          onChange={() => setReceptionIncluded(true)}
-                          data-testid="radio-reception-included"
-                        />
-                        {t('receptionIncludedOption')}
-                      </label>
-                      <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border p-3 text-xs">
-                        <input
-                          type="radio"
-                          checked={!receptionIncluded}
-                          onChange={() => setReceptionIncluded(false)}
-                          data-testid="radio-katb-only"
-                        />
-                        {t('katbAlKitabOnlyOption')}
-                      </label>
-                    </div>
-                  </div>
+                      <div className="sm:col-span-2">
+                        <p className="mb-2 text-xs">{t('eventScopeLabel')}</p>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border p-3 text-xs">
+                            <input
+                              type="radio"
+                              checked={receptionIncluded}
+                              onChange={() => setReceptionIncluded(true)}
+                              data-testid="radio-reception-included"
+                            />
+                            {t('receptionIncludedOption')}
+                          </label>
+                          <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border p-3 text-xs">
+                            <input
+                              type="radio"
+                              checked={!receptionIncluded}
+                              onChange={() => setReceptionIncluded(false)}
+                              data-testid="radio-katb-only"
+                            />
+                            {t('katbAlKitabOnlyOption')}
+                          </label>
+                        </div>
+                      </div>
+                    </>
+                  )}
 
                   <label className="grid gap-1.5 text-xs sm:col-span-2">
                     {t('locationsLabel')}{' '}
@@ -904,25 +921,27 @@ export function PhotographerPage() {
                     />
                   </label>
 
-                  <div className="sm:col-span-2">
-                    <p className="mb-2 text-xs">{t('servicesLabel')}</p>
-                    <div className="flex flex-wrap gap-2">
-                      {STANDARD_SERVICES.map((svc) => (
-                        <label
-                          key={svc}
-                          className="flex cursor-pointer items-center gap-2 rounded-full border border-border px-3.5 py-2 text-xs"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={selectedServices.includes(svc)}
-                            onChange={() => toggleService(svc)}
-                            data-testid={`checkbox-service-${svc.toLowerCase().replaceAll(' ', '-')}`}
-                          />
-                          {serviceLabel(svc)}
-                        </label>
-                      ))}
+                  {requestType === 'Custom' && (
+                    <div className="sm:col-span-2">
+                      <p className="mb-2 text-xs">{t('servicesLabel')}</p>
+                      <div className="flex flex-wrap gap-2">
+                        {STANDARD_SERVICES.map((svc) => (
+                          <label
+                            key={svc}
+                            className="flex cursor-pointer items-center gap-2 rounded-full border border-border px-3.5 py-2 text-xs"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selectedServices.includes(svc)}
+                              onChange={() => toggleService(svc)}
+                              data-testid={`checkbox-service-${svc.toLowerCase().replaceAll(' ', '-')}`}
+                            />
+                            {serviceLabel(svc)}
+                          </label>
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   <label className="grid gap-1.5 text-xs sm:col-span-2">
                     {t('notesLabel')}

@@ -3,7 +3,7 @@ import { Link, useLocation } from 'wouter';
 import { useForm } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
 import { Form } from '@/components/ui/form';
-import { ArrowRight, Check, LockKeyhole } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import {
   useRegisterAccount,
   useLoginAccount,
@@ -14,7 +14,7 @@ import {
   getGetMyAccountQueryKey,
 } from '@workspace/api-client-react';
 import { useI18n } from '@/lib/i18n';
-import { Button, Card, ErrorState, PageTitle, fallbackImages } from '@/components/shared';
+import { Button, Card, ErrorState, PageTitle } from '@/components/shared';
 
 export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   const isSignUp = mode === 'signup';
@@ -89,7 +89,11 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   return (
     <div className="mx-auto grid min-h-[78dvh] max-w-6xl items-center gap-10 px-5 py-10 md:grid-cols-[.9fr_1.1fr] md:px-10">
       <div className="relative hidden min-h-[600px] overflow-hidden rounded-[24px] md:block">
-        <img src={fallbackImages[3]} alt="Wedding couple" className="absolute inset-0 h-full w-full object-cover" />
+        <img
+          src={`${import.meta.env.BASE_URL}images/auth-wedding.jpg`}
+          alt={bi('Newlywed couple portrait in Amman', 'صورة عروسين في عمّان')}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
         <div className="absolute inset-0 bg-gradient-to-t from-primary/80 via-primary/10 to-transparent" />
         <div className="absolute bottom-9 left-9 right-9 text-white">
           <p className="font-mono text-[9px] uppercase tracking-[.2em] text-white/70">
@@ -232,10 +236,6 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
             </Button>
           </form>
         </Form>
-
-        <p className="mt-5 flex items-center gap-2 text-[10px] text-muted-foreground">
-          <LockKeyhole size={13} /> {t('protectedSession')}
-        </p>
       </div>
     </div>
   );
@@ -253,6 +253,38 @@ export function VerifyPage() {
   });
   const verify = useVerifyAccountEmail();
   const resend = useResendVerificationEmail();
+  const [outboxHint, setOutboxHint] = useState<string | null>(null);
+
+  const loadFromPrototypeOutbox = async () => {
+    setOutboxHint(null);
+    try {
+      const res = await fetch('/api/auth/dev-outbox');
+      if (!res.ok) {
+        setOutboxHint(bi('Prototype outbox is only available in Development mode.', 'صندوق الرسائل التجريبي متاح في وضع التطوير فقط.'));
+        return;
+      }
+      const items = (await res.json()) as Array<{ recipient: string; subject: string; htmlBody: string }>;
+      const targetEmail = form.getValues('email')?.trim().toLowerCase();
+      const match = items.find(
+        (m) =>
+          m.subject.toLowerCase().includes('verify') &&
+          (!targetEmail || m.recipient.toLowerCase() === targetEmail),
+      );
+      if (!match) {
+        setOutboxHint(bi('No verification email found in prototype outbox yet.', 'لا توجد رسالة تحقق في الصندوق التجريبي بعد.'));
+        return;
+      }
+      const decoded = match.htmlBody.replaceAll('&amp;', '&');
+      const urlMatch = decoded.match(/userId=([^&"']+)&token=([^"'\s<>]+)/);
+      if (urlMatch) {
+        form.setValue('userId', decodeURIComponent(urlMatch[1]));
+        form.setValue('token', decodeURIComponent(urlMatch[2]));
+        setOutboxHint(bi(`Loaded verification token for ${match.recipient}.`, `تم تعبئة رمز التحقق لحساب ${match.recipient}.`));
+      }
+    } catch {
+      setOutboxHint(bi('Could not read prototype outbox.', 'تعذر قراءة الصندوق التجريبي.'));
+    }
+  };
 
   return (
     <div className="mx-auto max-w-xl px-5 py-16">
@@ -265,6 +297,22 @@ export function VerifyPage() {
           title={bi('Verify your email', 'تأكيد البريد الإلكتروني')}
           sub={bi('Enter the user ID and token from your verification email, or request a new link.', 'أدخل رقم المستخدم ورمز التحقق من بريدك الإلكتروني أو اطلب رابطاً جديداً.')}
         />
+        <div className="mb-4 rounded-xl border border-dashed border-border bg-secondary/40 p-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-muted-foreground">
+              {bi('Running locally without SMTP?', 'تشغّل النسخة التجريبية بدون خادم بريد؟')}
+            </span>
+            <button
+              type="button"
+              onClick={() => void loadFromPrototypeOutbox()}
+              className="font-semibold text-accent underline"
+              data-testid="button-load-dev-verification"
+            >
+              {bi('Auto-fill from prototype outbox', 'تعبئة تلقائية من الصندوق التجريبي')}
+            </button>
+          </div>
+          {outboxHint && <p className="mt-2 text-primary">{outboxHint}</p>}
+        </div>
         <Form {...form}>
           <form onSubmit={form.handleSubmit((v) => verify.mutate({ data: { userId: v.userId, token: v.token } }))} className="grid gap-4">
             <label className="grid gap-1 text-xs">
@@ -391,7 +439,7 @@ export function PrivacyPage() {
       <PageTitle
         eyebrow={bi('Jordan PDPL No. 24 of 2023', 'قانون حماية البيانات الشخصية رقم 24 لسنة 2023')}
         title={bi('Privacy Policy & Data Protection', 'سياسة الخصوصية وحماية البيانات')}
-        sub={bi('How Wedpho collects, stores, and protects personal data and private wedding photographs.', 'كيف تجمع منصة Wedpho وتحفظ وتحمي البيانات الشخصية وصور الزفاف الخاصة.')}
+        sub={bi('How Wedpho collects, stores, and protects personal data and private wedding photographs.', 'كيف تجمع منصة ويدفو وتحفظ وتحمي البيانات الشخصية وصور الزفاف الخاصة.')}
       />
       <div className="grid gap-4 text-sm leading-7 text-muted-foreground">
         <Card>
@@ -451,29 +499,6 @@ export function AgreementPage() {
         <Card>
           <h2 className="font-editorial text-2xl text-foreground">{bi('Ownership & Privacy', 'الملكية والخصوصية')}</h2>
           <p className="mt-2">{bi('Photographers retain copyright to their work while granting the booking couple personal download and printing rights. Private wedding photos may never be published without explicit consent.', 'يحتفظ المصور بحقوق الملكية مع منح العروسين حق التحميل والطباعة الشخصية، ولا يجوز نشر صور الزفاف الخاصة دون موافقة صريحة.')}</p>
-        </Card>
-      </div>
-    </div>
-  );
-}
-
-export function HelpPage() {
-  const { bi } = useI18n();
-  return (
-    <div className="mx-auto max-w-4xl px-5 py-10 md:px-10">
-      <PageTitle
-        eyebrow={bi('Quick guide', 'دليل الاستخدام')}
-        title={bi('How Wedpho works', 'كيف تعمل منصة Wedpho')}
-        sub={bi('Step-by-step guidance for couples, photographers, and platform administrators.', 'دليل خطوة بخطوة للأزواج والمصورين ومديري المنصة.')}
-      />
-      <div className="grid gap-4 text-sm leading-7 text-muted-foreground">
-        <Card>
-          <h2 className="font-editorial text-2xl text-foreground">{bi('For Couples', 'للأزواج')}</h2>
-          <p className="mt-2">{bi('1) Filter verified Amman studios by style, service, date, price in JOD, and rating. 2) Send a structured booking request choosing a package or custom quote, specifying locations and whether a reception is included. 3) Accept your quote, download original-quality photos individually or as a ZIP archive, order prints in one organized form, and leave a verified review.', '١) ابحث وصفِّ الاستوديوهات المعتمدة حسب الأسلوب والخدمة والتاريخ والسعر بالدينار والتقييم. ٢) أرسل طلب حجز منظماً مع تحديد المواقع ونطاق الحفل. ٣) اقبل العرض، وحمّل الصور الأصلية فردياً أو كملف مضغوط، واطلب الطباعة بنموذج واحد، ثم أضف تقييمك الموثق.')}</p>
-        </Card>
-        <Card>
-          <h2 className="font-editorial text-2xl text-foreground">{bi('For Photographers', 'للمصورين')}</h2>
-          <p className="mt-2">{bi('1) Complete your studio profile with work links, sample albums, JOD packages, and print sizes for admin approval. 2) Answer booking requests within 24 hours (with automatic double-booking checks). 3) Upload original-quality photos in resumable batches, mark delivered, export organized print-shop ZIP packages, and reply once to verified reviews.', '١) أكمل ملف الاستوديو وروابط الأعمال والألبومات والباقات وأحجام الطباعة للاعتماد. ٢) أجب عن الطلبات خلال 24 ساعة مع التحقق التلقائي من تعارض التواريخ. ٣) ارفع الصور الأصلية بدفعات قابلة للاستكمال، وصدّر حزم الطباعة المنظمة للمطبعة، وردّ على التقييمات.')}</p>
         </Card>
       </div>
     </div>

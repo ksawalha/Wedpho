@@ -1,3 +1,29 @@
-<svg width="180" height="180" viewBox="0 0 180 180" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="180" height="180" rx="36" fill="#FF3C00"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="wedpho-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#365148" />
+      <stop offset="100%" stop-color="#22352E" />
+    </linearGradient>
+    <linearGradient id="wedpho-gold" x1="28" y1="22" x2="48" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E7A687" />
+      <stop offset="100%" stop-color="#C97856" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#wedpho-bg)" />
+  <!-- Bold viewfinder framing brackets optimized for 16px-32px tabs -->
+  <path
+    d="M13 21V16C13 14.34 14.34 13 16 13H21M43 13H48C49.66 13 51 14.34 51 16V21M51 43V48C51 49.66 49.66 51 48 51H43M21 51H16C14.34 51 13 49.66 13 48V43"
+    stroke="#FAF6F0"
+    stroke-opacity="0.78"
+    stroke-width="3.2"
+    stroke-linecap="round"
+  />
+  <!-- Interlocking wedding rings -->
+  <circle cx="25.5" cy="34.5" r="11" stroke="#FAF6F0" stroke-width="3.8" />
+  <circle cx="38.5" cy="34.5" r="11" stroke="url(#wedpho-gold)" stroke-width="3.8" />
+  <!-- Crisp top lens glint / diamond -->
+  <path
+    d="M32 14.5L33.5 18.5L37.5 20L33.5 21.5L32 25.5L30.5 21.5L26.5 20L30.5 18.5L32 14.5Z"
+    fill="#FAF6F0"
+  />
 </svg>

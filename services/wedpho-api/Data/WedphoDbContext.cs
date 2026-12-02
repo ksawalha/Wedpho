@@ -151,3 +151,4 @@ public sealed class WedphoDbContext
         builder.Entity<EmailOutbox>().HasIndex(x => new { x.SentAt, x.CreatedAt });
     }
 }
+            

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.FileProviders;
 using System.Threading.RateLimiting;
 using Wedpho.Api.Data;
 using Wedpho.Api.Domain;
@@ -202,6 +203,31 @@ if (app.Environment.IsDevelopment())
             .Select(item => new { item.Id, item.Recipient, item.Subject, item.HtmlBody, item.CreatedAt, item.SentAt })
             .ToListAsync(cancellationToken);
         return Results.Ok(emails);
+    }).AllowAnonymous();
+}
+
+// Serve built frontend SPA when available so the prototype runs as a single process.
+var spaDistCandidates = new[]
+{
+    Path.Combine(app.Environment.ContentRootPath, "wwwroot"),
+    Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "artifacts", "wedpho", "dist", "public")),
+    Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "..", "artifacts", "wedpho", "dist", "public")),
+};
+var spaRoot = spaDistCandidates.FirstOrDefault(dir => File.Exists(Path.Combine(dir, "index.html")));
+if (spaRoot is not null)
+{
+    var spaProvider = new PhysicalFileProvider(spaRoot);
+    app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = spaProvider });
+    app.UseStaticFiles(new StaticFileOptions { FileProvider = spaProvider });
+    app.MapFallback(async context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await context.Response.SendFileAsync(Path.Combine(spaRoot, "index.html"), context.RequestAborted);
     }).AllowAnonymous();
 }
 

@@ -145,3 +145,15 @@ C:\wedpho\wedpho\services\wedpho-api\obj\Debug\net9.0\refint\Wedpho.Api.dll
 C:\wedpho\wedpho\services\wedpho-api\obj\Debug\net9.0\Wedpho.Api.pdb
 C:\wedpho\wedpho\services\wedpho-api\obj\Debug\net9.0\Wedpho.Api.genruntimeconfig.cache
 C:\wedpho\wedpho\services\wedpho-api\obj\Debug\net9.0\ref\Wedpho.Api.dll
+C:\Users\karam\AppData\Local\Temp\wedpho-verify-bin\Wedpho.Api.staticwebassets.endpoints.json
+C:\Users\karam\AppData\Local\Temp\wedpho-verify-bin\Wedpho.Api.exe
+C:\Users\karam\AppData\Local\Temp\wedpho-verify-bin\Wedpho.Api.deps.json
+C:\Users\karam\AppData\Local\Temp\wedpho-verify-bin\Wedpho.Api.runtimeconfig.json
+C:\Users\karam\AppData\Local\Temp\wedpho-verify-bin\Wedpho.Api.dll
+C:\Users\karam\AppData\Local\Temp\wedpho-verify-bin\Wedpho.Api.pdb
+C:\Users\karam\AppData\Local\Temp\wedpho-verify-bin2\Wedpho.Api.staticwebassets.endpoints.json
+C:\Users\karam\AppData\Local\Temp\wedpho-verify-bin2\Wedpho.Api.exe
+C:\Users\karam\AppData\Local\Temp\wedpho-verify-bin2\Wedpho.Api.deps.json
+C:\Users\karam\AppData\Local\Temp\wedpho-verify-bin2\Wedpho.Api.runtimeconfig.json
+C:\Users\karam\AppData\Local\Temp\wedpho-verify-bin2\Wedpho.Api.dll
+C:\Users\karam\AppData\Local\Temp\wedpho-verify-bin2\Wedpho.Api.pdb

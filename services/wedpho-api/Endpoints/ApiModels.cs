@@ -135,10 +135,10 @@ public sealed record BookingInput(
     string RequestType,
     DateOnly EventDate,
     IReadOnlyList<string> Locations,
-    bool ReceptionIncluded,
-    IReadOnlyList<string> Services,
-    decimal EstimatedHours,
-    string? Notes);
+    bool ReceptionIncluded = false,
+    IReadOnlyList<string>? Services = null,
+    decimal EstimatedHours = 0,
+    string? Notes = null);
 
 public sealed record BookingActionInput(
     string Action,

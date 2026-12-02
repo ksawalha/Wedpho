@@ -355,7 +355,7 @@ export function SettingsPage() {
                   <span>
                     <strong>{bi('Account and booking data processing', 'معالجة بيانات الحساب والحجوزات')}</strong>
                     <br />
-                    {bi('Allow Wedpho to process information needed to provide the service. Unchecking withdraws consent.', 'السماح لمنصة Wedpho بمعالجة البيانات اللازمة لتشغيل الخدمة. إزالة التحديد تسحب الموافقة.')}
+                    {bi('Allow Wedpho to process information needed to provide the service. Unchecking withdraws consent.', 'السماح لمنصة ويدفو بمعالجة البيانات اللازمة لتشغيل الخدمة. إزالة التحديد تسحب الموافقة.')}
                   </span>
                 </label>
                 <label className="flex items-start gap-3 rounded-xl bg-secondary/55 p-4 text-xs leading-5">

@@ -1,16 +1,46 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
-import { Camera, CircleHelp, LogOut, Menu, Sparkles, UserRound, X } from 'lucide-react';
+import { CircleHelp, LogOut, Menu, Sparkles, UserRound, X } from 'lucide-react';
 import { useGetMyAccount, useLogoutAccount, getGetMyAccountQueryKey } from '@workspace/api-client-react';
 import { useI18n } from '@/lib/i18n';
 
 export const fallbackImages = [
   'https://images.pexels.com/photos/1024993/pexels-photo-1024993.jpeg?auto=compress&cs=tinysrgb&w=1100',
-  'https://images.pexels.com/photos/1444442/pexels-photo-1444442.jpeg?auto=compress&cs=tinysrgb&w=1100',
+  `${import.meta.env.BASE_URL}images/ceremony-detail.jpg`,
   'https://images.pexels.com/photos/2959192/pexels-photo-2959192.jpeg?auto=compress&cs=tinysrgb&w=1100',
-  'https://images.pexels.com/photos/2253870/pexels-photo-2253870.jpeg?auto=compress&cs=tinysrgb&w=1100',
+  `${import.meta.env.BASE_URL}images/auth-wedding.jpg`,
 ];
+
+export function WedphoLogo({ className = 'h-10 w-10' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 40 40"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect width="40" height="40" rx="20" className="fill-primary" />
+      {/* Minimalist viewfinder corner brackets */}
+      <path
+        d="M8.5 13V10.5C8.5 9.4 9.4 8.5 10.5 8.5H13M27 8.5H29.5C30.6 8.5 31.5 9.4 31.5 10.5V13M31.5 27V29.5C31.5 30.6 30.6 31.5 29.5 31.5H27M13 31.5H10.5C9.4 31.5 8.5 30.6 8.5 29.5V27"
+        stroke="#FAF6F0"
+        strokeOpacity="0.65"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      {/* Interlocking wedding rings forming a lens aperture */}
+      <circle cx="16.4" cy="20.5" r="6.8" stroke="#FAF6F0" strokeWidth="1.9" />
+      <circle cx="23.6" cy="20.5" r="6.8" stroke="#D89172" strokeWidth="1.9" />
+      {/* Subtle lens glint */}
+      <path
+        d="M20 11.2L20.75 13.15L22.7 13.9L20.75 14.65L20 16.6L19.25 14.65L17.3 13.9L19.25 13.15L20 11.2Z"
+        fill="#FAF6F0"
+      />
+    </svg>
+  );
+}
 
 export function Shell({ children }: { children: ReactNode }) {
   const account = useGetMyAccount({ query: { retry: false } });
@@ -55,11 +85,9 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-40 border-b border-border/80 bg-background/90 backdrop-blur-xl">
         <div className="mx-auto flex h-[72px] max-w-[1440px] items-center justify-between px-5 md:px-10">
           <Link href="/" className="flex items-center gap-3" data-testid="link-wedpho-home">
-            <span className="grid h-10 w-10 place-items-center rounded-full bg-primary text-primary-foreground">
-              <Camera size={18} />
-            </span>
+            <WedphoLogo className="h-10 w-10 shrink-0 transition-transform duration-300 hover:scale-105" />
             <span>
-              <span className="block font-editorial text-[27px] leading-none tracking-tight">wedpho</span>
+              <span className="block font-editorial text-[27px] leading-none tracking-tight">{bi('wedpho', 'ويدفو')}</span>
               <span className="mt-1 block font-mono text-[9px] uppercase tracking-[.22em] text-muted-foreground">
                 {t('brandSub')}
               </span>
@@ -210,7 +238,7 @@ export function PageTitle({
         {eyebrow && (
           <p className="mb-3 font-mono text-[10px] uppercase tracking-[.22em] text-accent">{eyebrow}</p>
         )}
-        <h1 className="font-editorial text-4xl leading-[1.05] tracking-tight md:text-5xl" data-testid="text-page-title">
+        <h1 className="font-editorial text-4xl leading-[1.05] tracking-tight md:text-5xl rtl:leading-[1.18] rtl:tracking-normal" data-testid="text-page-title">
           {title}
         </h1>
         {sub && (

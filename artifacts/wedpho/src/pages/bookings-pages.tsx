@@ -94,7 +94,7 @@ export function DashboardPage() {
   if (dash.isError) {
     return (
       <div className="mx-auto max-w-6xl px-5 py-12">
-        <PageTitle eyebrow={bi('Your workspace', 'مساحة العمل')} title={bi('Welcome to Wedpho', 'مرحباً بكم في Wedpho')} />
+        <PageTitle eyebrow={bi('Your workspace', 'مساحة العمل')} title={bi('Welcome to Wedpho', 'مرحباً بكم في ويدفو')} />
         <ErrorState
           retry={() => dash.refetch()}
           message={bi('Sign in to see your workspace and booking activity.', 'سجّل الدخول لعرض مساحة العمل والحجوزات.')}
@@ -403,7 +403,9 @@ export function BookingsPage() {
               <div>
                 <p className="text-xs font-semibold">{b.eventDate}</p>
                 <p className="mt-1 text-[10px] text-muted-foreground">
-                  {b.requestType === 'Package' ? b.packageName || bi('Package', 'باقة') : bi('Custom quote', 'عرض سعر مخصص')} · {b.estimatedHours} {bi('hrs', 'ساعات')} · {b.services.map(serviceLabel).join(', ')}
+                  {b.requestType === 'Package'
+                    ? b.packageName || bi('Preset package', 'باقة جاهزة')
+                    : `${bi('Custom quote', 'عرض سعر مخصص')} · ${b.estimatedHours} ${bi('hrs', 'ساعات')}${b.services.length ? ` · ${b.services.map(serviceLabel).join(', ')}` : ''}`}
                 </p>
               </div>
               <StatusPill status={b.status} />
@@ -437,6 +439,7 @@ export function BookingDetailPage() {
   const [quote, setQuote] = useState('');
   const [conditions, setConditions] = useState('');
   const [cancelReason, setCancelReason] = useState<string>(PREDEFINED_CANCEL_REASONS[0]);
+  const [withdrawReason, setWithdrawReason] = useState<string>('Withdrawn');
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [secondBookingDialogOpen, setSecondBookingDialogOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -692,23 +695,42 @@ export function BookingDetailPage() {
                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{bi('Event date', 'تاريخ الحفل')}</p>
                 <p className="mt-1 text-sm font-semibold">{b.eventDate}</p>
               </div>
-              <div>
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{bi('Coverage & scope', 'المدة ونطاق الحفل')}</p>
-                <p className="mt-1 text-sm font-semibold">
-                  {b.estimatedHours} {bi('hours', 'ساعات')} ·{' '}
-                  {b.receptionIncluded
-                    ? bi('Reception included', 'يشمل حفل الاستقبال')
-                    : bi('Katb Al-Kitab only', 'عقد قران فقط')}
-                </p>
-              </div>
-              <div className="sm:col-span-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{bi('Locations & services', 'المواقع والخدمات')}</p>
-                <p className="mt-1 text-sm">
-                  {b.locations.join(' · ')}
-                  <span className="text-muted-foreground"> — </span>
-                  {b.services.map(serviceLabel).join(', ')}
-                </p>
-              </div>
+              {b.requestType === 'Custom' ? (
+                <>
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{bi('Coverage & scope', 'المدة ونطاق الحفل')}</p>
+                    <p className="mt-1 text-sm font-semibold">
+                      {b.estimatedHours} {bi('hours', 'ساعات')} ·{' '}
+                      {b.receptionIncluded
+                        ? bi('Reception included', 'يشمل حفل الاستقبال')
+                        : bi('Katb Al-Kitab only', 'عقد قران فقط')}
+                    </p>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{bi('Locations & services', 'المواقع والخدمات')}</p>
+                    <p className="mt-1 text-sm">
+                      {b.locations.join(' · ')}
+                      {b.services.length > 0 && (
+                        <>
+                          <span className="text-muted-foreground"> — </span>
+                          {b.services.map(serviceLabel).join(', ')}
+                        </>
+                      )}
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{bi('Preset package', 'الباقة المختارة')}</p>
+                    <p className="mt-1 text-sm font-semibold">{b.packageName || bi('Package', 'باقة')}</p>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{bi('Locations', 'المواقع')}</p>
+                    <p className="mt-1 text-sm">{b.locations.join(' · ')}</p>
+                  </div>
+                </>
+              )}
 
               {(b.coupleEmail || b.couplePhone) && (
                 <div className="flex flex-wrap gap-4 rounded-xl bg-secondary/45 p-3 text-xs sm:col-span-2">
@@ -825,47 +847,21 @@ export function BookingDetailPage() {
               </div>
             )}
 
-            {/* Couple Pending -> Withdraw */}
+            {/* Couple Pending -> Withdraw with optional predefined cancellation reason */}
             {isCouple && b.status === 'Pending' && (
-              <div className="mt-5 border-t border-border pt-5">
-                <Button
-                  variant="outline"
-                  testId="button-withdraw-booking"
-                  disabled={action.isPending}
-                  onClick={() => runAction({ action: 'withdraw' })}
-                >
-                  {bi('Withdraw request', 'سحب الطلب')}
-                </Button>
-              </div>
-            )}
-
-            {/* Couple Quoted -> Accept Quote (if not yet accepted) or Cancel with predefined reason */}
-            {isCouple && b.status === 'Quoted' && (
-              <div className="mt-5 space-y-4 border-t border-border pt-5">
-                {b.quoteAccepted ? (
-                  <p className="rounded-xl bg-accent/10 p-3 text-xs text-accent" data-testid="status-awaiting-second-booking">
-                    {bi(
-                      'You accepted this quote. Waiting for the photographer to confirm a second booking on this date.',
-                      'تم قبول العرض. بانتظار تأكيد المصور لإمكانية قبول حجز ثانٍ في نفس التاريخ.',
-                    )}
-                  </p>
-                ) : (
-                  <Button
-                    testId="button-accept-quote"
-                    disabled={action.isPending}
-                    onClick={() => runAction({ action: 'accept-quote' })}
-                  >
-                    <Check size={14} /> {bi('Accept quote', 'قبول العرض')}
-                  </Button>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2 pt-2">
+              <div className="mt-5 grid gap-2 border-t border-border pt-5">
+                <label className="text-[11px] font-medium text-muted-foreground">
+                  {bi('Reason for cancellation / withdrawal', 'سبب الإلغاء / سحب الطلب')}
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
                   <select
-                    value={cancelReason}
-                    onChange={(e) => setCancelReason(e.target.value)}
-                    className="h-10 flex-1 rounded-full border border-input bg-background px-4 text-xs"
-                    data-testid="select-cancel-reason"
+                    value={withdrawReason}
+                    onChange={(e) => setWithdrawReason(e.target.value)}
+                    aria-label={bi('Reason for withdrawal', 'سبب سحب الطلب')}
+                    className="h-10 min-w-[200px] flex-1 rounded-full border border-input bg-background px-4 text-xs"
+                    data-testid="select-withdraw-reason"
                   >
+                    <option value="Withdrawn">{cancelReasonLabel('Withdrawn')}</option>
                     {PREDEFINED_CANCEL_REASONS.map((r) => (
                       <option key={r} value={r}>
                         {cancelReasonLabel(r)}
@@ -874,12 +870,68 @@ export function BookingDetailPage() {
                   </select>
                   <Button
                     variant="outline"
-                    testId="button-cancel-quoted"
+                    testId="button-withdraw-booking"
                     disabled={action.isPending}
-                    onClick={() => runAction({ action: 'cancel', cancelReason })}
+                    onClick={() =>
+                      runAction({
+                        action: 'withdraw',
+                        ...(withdrawReason !== 'Withdrawn' ? { cancelReason: withdrawReason } : {}),
+                      })
+                    }
                   >
-                    {bi('Decline / cancel quote', 'إلغاء الطلب')}
+                    {bi('Withdraw / cancel request', 'سحب / إلغاء الطلب')}
                   </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Quoted -> Couple can accept quote; Couple or Photographer can cancel with predefined reason */}
+            {b.status === 'Quoted' && (isCouple || (isPhotographer && !b.quoteAccepted)) && (
+              <div className="mt-5 space-y-4 border-t border-border pt-5">
+                {isCouple &&
+                  (b.quoteAccepted ? (
+                    <p className="rounded-xl bg-accent/10 p-3 text-xs text-accent" data-testid="status-awaiting-second-booking">
+                      {bi(
+                        'You accepted this quote. Waiting for the photographer to confirm a second booking on this date.',
+                        'تم قبول العرض. بانتظار تأكيد المصور لإمكانية قبول حجز ثانٍ في نفس التاريخ.',
+                      )}
+                    </p>
+                  ) : (
+                    <Button
+                      testId="button-accept-quote"
+                      disabled={action.isPending}
+                      onClick={() => runAction({ action: 'accept-quote' })}
+                    >
+                      <Check size={14} /> {bi('Accept quote', 'قبول العرض')}
+                    </Button>
+                  ))}
+
+                <div className="grid gap-2 pt-2">
+                  <label className="text-[11px] font-medium text-muted-foreground">
+                    {bi('Cancellation reason', 'سبب الإلغاء')}
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={cancelReason}
+                      onChange={(e) => setCancelReason(e.target.value)}
+                      className="h-10 flex-1 rounded-full border border-input bg-background px-4 text-xs"
+                      data-testid="select-cancel-reason"
+                    >
+                      {PREDEFINED_CANCEL_REASONS.map((r) => (
+                        <option key={r} value={r}>
+                          {cancelReasonLabel(r)}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      variant="outline"
+                      testId="button-cancel-quoted"
+                      disabled={action.isPending}
+                      onClick={() => runAction({ action: 'cancel', cancelReason })}
+                    >
+                      {bi('Cancel booking', 'إلغاء الحجز')}
+                    </Button>
+                  </div>
                 </div>
               </div>
             )}
@@ -933,28 +985,33 @@ export function BookingDetailPage() {
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    value={cancelReason}
-                    onChange={(e) => setCancelReason(e.target.value)}
-                    aria-label={bi('Cancellation reason', 'سبب الإلغاء')}
-                    className="h-10 min-w-[200px] flex-1 rounded-full border border-input bg-background px-4 text-xs"
-                    data-testid="select-cancel-reason"
-                  >
-                    {PREDEFINED_CANCEL_REASONS.map((r) => (
-                      <option key={r} value={r}>
-                        {cancelReasonLabel(r)}
-                      </option>
-                    ))}
-                  </select>
-                  <Button
-                    variant="outline"
-                    testId="button-cancel-booking"
-                    disabled={action.isPending}
-                    onClick={() => setConfirmCancelOpen(true)}
-                  >
-                    {bi('Cancel booking', 'إلغاء الحجز')}
-                  </Button>
+                <div className="grid gap-2">
+                  <label className="text-[11px] font-medium text-muted-foreground">
+                    {bi('Cancellation reason', 'سبب الإلغاء')}
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={cancelReason}
+                      onChange={(e) => setCancelReason(e.target.value)}
+                      aria-label={bi('Cancellation reason', 'سبب الإلغاء')}
+                      className="h-10 min-w-[200px] flex-1 rounded-full border border-input bg-background px-4 text-xs"
+                      data-testid="select-cancel-reason"
+                    >
+                      {PREDEFINED_CANCEL_REASONS.map((r) => (
+                        <option key={r} value={r}>
+                          {cancelReasonLabel(r)}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      variant="outline"
+                      testId="button-cancel-booking"
+                      disabled={action.isPending}
+                      onClick={() => setConfirmCancelOpen(true)}
+                    >
+                      {bi('Cancel booking', 'إلغاء الحجز')}
+                    </Button>
+                  </div>
                 </div>
               </div>
             )}
@@ -1353,15 +1410,31 @@ export function BookingDetailPage() {
         open={confirmCancelOpen}
         title={bi('Cancel confirmed booking?', 'إلغاء الحجز المؤكد؟')}
         description={bi(
-          `You are about to cancel this confirmed booking with reason "${cancelReason}". This cannot be undone.`,
-          `أنت على وشك إلغاء هذا الحجز المؤكد بسبب "${cancelReasonLabel(cancelReason)}". لا يمكن التراجع عن هذا الإجراء.`,
+          'Select the cancellation reason below and confirm. This cannot be undone.',
+          'اختر سبب الإلغاء أدناه ثم أكّد. لا يمكن التراجع عن هذا الإجراء.',
         )}
         confirmLabel={bi('Yes, cancel booking', 'نعم، إلغاء الحجز')}
         danger
         busy={action.isPending}
         onCancel={() => setConfirmCancelOpen(false)}
         onConfirm={() => runAction({ action: 'cancel', cancelReason, confirmCancellation: true })}
-      />
+      >
+        <label className="grid gap-1.5 text-xs">
+          <span>{bi('Cancellation reason', 'سبب الإلغاء')}</span>
+          <select
+            value={cancelReason}
+            onChange={(e) => setCancelReason(e.target.value)}
+            className="h-10 w-full rounded-lg border border-input bg-background px-3 text-xs"
+            data-testid="select-cancel-reason-dialog"
+          >
+            {PREDEFINED_CANCEL_REASONS.map((r) => (
+              <option key={r} value={r}>
+                {cancelReasonLabel(r)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </ConfirmDialog>
 
       {/* Double-booking Confirmation Dialog (Pseudocode Task 4 & SRS 3.2 Req.6) */}
       <ConfirmDialog

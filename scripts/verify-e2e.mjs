@@ -62,9 +62,11 @@ async function waitForHealth() {
   throw new Error(`API server failed to become healthy: ${lastErr}`);
 }
 
-const apiExe = process.platform === 'win32'
-  ? path.resolve('services/wedpho-api/bin/Debug/net9.0/Wedpho.Api.exe')
-  : 'dotnet';
+const apiExe = process.env.WEDPHO_API_EXE
+  ? path.resolve(process.env.WEDPHO_API_EXE)
+  : process.platform === 'win32'
+    ? path.resolve('services/wedpho-api/bin/Debug/net9.0/Wedpho.Api.exe')
+    : 'dotnet';
 const apiArgs = process.platform === 'win32'
   ? []
   : ['exec', path.resolve('services/wedpho-api/bin/Debug/net9.0/Wedpho.Api.dll')];
@@ -157,7 +159,7 @@ try {
   const pkgId = linaProfile.packages[0].id;
   const futureDate = '2027-06-15';
 
-  // First package booking on 2027-06-15
+  // First package booking on 2027-06-15 (preset package: no estimatedHours or custom services required)
   const b1Res = await couple.req('/api/bookings', {
     method: 'POST',
     json: {
@@ -166,15 +168,13 @@ try {
       requestType: 'Package',
       eventDate: futureDate,
       locations: ["Groom's home in Abdoun", 'Four Seasons Amman'],
-      receptionIncluded: true,
-      services: ['Photography', 'Videography'],
-      estimatedHours: 8,
       notes: 'First booking on date',
     },
   });
   assert.equal(b1Res.status, 201);
   const b1 = b1Res.data;
   assert.equal(b1.status, 'Pending');
+  assert.equal(b1.estimatedHours, 0);
 
   // Photographer accepts first package booking -> Confirmed immediately (confirmed_on_date == 0)
   const b1Accept = await photo.req(`/api/bookings/${b1.id}`, {
@@ -254,11 +254,11 @@ try {
   assert.equal(b3Res.status, 201);
   const b3Withdraw = await couple.req(`/api/bookings/${b3Res.data.id}`, {
     method: 'PATCH',
-    json: { action: 'withdraw' },
+    json: { action: 'withdraw', cancelReason: 'Event postponed' },
   });
   assert.equal(b3Withdraw.status, 200);
   assert.equal(b3Withdraw.data.status, 'Cancelled');
-  assert.equal(b3Withdraw.data.cancelReason, 'Withdrawn');
+  assert.equal(b3Withdraw.data.cancelReason, 'Event postponed');
 
   console.log('4. EFSM booking lifecycle & pre-booking pseudocode checks passed');
 

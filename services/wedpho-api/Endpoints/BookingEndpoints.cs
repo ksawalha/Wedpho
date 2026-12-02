@@ -103,12 +103,13 @@ public static class BookingEndpoints
         {
             return Results.Unauthorized();
         }
+        var services = input.Services ?? [];
         if (input.RequestType is not ("Package" or "Custom")
             || (input.RequestType == "Package" && input.PackageId is null)
             || (input.RequestType == "Custom" && input.PackageId is not null)
             || input.Locations.Count is < 1 or > 12
-            || input.Services.Count is < 1 or > 12
-            || input.EstimatedHours is < 1 or > 24
+            || (input.RequestType == "Custom" && (services.Count is < 1 or > 12 || input.EstimatedHours is < 1 or > 24))
+            || (input.RequestType == "Package" && (services.Count > 12 || input.EstimatedHours is < 0 or > 24))
             || (input.Notes?.Length ?? 0) > 2000)
         {
             return Results.BadRequest(new ApiError("Complete each required booking field with a valid value.", "invalid_booking"));
@@ -170,10 +171,12 @@ public static class BookingEndpoints
             EventDate = eventDate,
             Locations = input.Locations.Where(value => !string.IsNullOrWhiteSpace(value))
                 .Select(value => value.Trim()).ToList(),
-            ReceptionIncluded = input.ReceptionIncluded,
-            Services = input.Services.Where(value => !string.IsNullOrWhiteSpace(value))
-                .Select(value => value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-            EstimatedHours = input.EstimatedHours,
+            ReceptionIncluded = input.RequestType == "Custom" && input.ReceptionIncluded,
+            Services = input.RequestType == "Custom"
+                ? services.Where(value => !string.IsNullOrWhiteSpace(value))
+                    .Select(value => value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                : [],
+            EstimatedHours = input.RequestType == "Custom" ? input.EstimatedHours : 0,
             Notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim(),
             RequestTime = DateTime.UtcNow,
             ReminderSent = false,
@@ -405,12 +408,14 @@ public static class BookingEndpoints
                 return InvalidTransition();
             }
             booking.Status = "Cancelled";
-            booking.CancelReason = "Withdrawn";
+            booking.CancelReason = EndpointAccess.IsCancellationReason(input.CancelReason)
+                ? input.CancelReason
+                : "Withdrawn";
             QueueNotification(
                 db,
                 booking.Photographer.User,
                 "Booking request withdrawn",
-                $"{booking.Couple.CoupleNames ?? booking.Couple.FullName} withdrew the unanswered request.",
+                $"{booking.Couple.CoupleNames ?? booking.Couple.FullName} withdrew the unanswered request ({booking.CancelReason}).",
                 $"/bookings/{booking.Id}");
         }
         else if (input.Action == "cancel")

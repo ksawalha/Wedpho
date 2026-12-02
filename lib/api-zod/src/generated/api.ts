@@ -825,7 +825,7 @@ export const ListMyBookingsResponse = zod.array(ListMyBookingsResponseItem)
  * @summary Send a package or custom booking request
  */
 
-
+export const createBookingBodyEstimatedHoursMin = 0;
 export const createBookingBodyEstimatedHoursMax = 24;
 
 export const createBookingBodyNotesMax = 2000;
@@ -838,9 +838,9 @@ export const CreateBookingBody = zod.object({
   "requestType": zod.enum(['Package', 'Custom']),
   "eventDate": zod.coerce.date(),
   "locations": zod.array(zod.string()).min(1),
-  "receptionIncluded": zod.boolean(),
-  "services": zod.array(zod.string()).min(1),
-  "estimatedHours": zod.number().min(1).max(createBookingBodyEstimatedHoursMax),
+  "receptionIncluded": zod.boolean().optional(),
+  "services": zod.array(zod.string()).optional(),
+  "estimatedHours": zod.number().min(createBookingBodyEstimatedHoursMin).max(createBookingBodyEstimatedHoursMax).optional(),
   "notes": zod.string().max(createBookingBodyNotesMax).nullish()
 })
 

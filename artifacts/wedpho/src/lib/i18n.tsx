@@ -142,7 +142,6 @@ const translations = {
     consentText: 'I agree to Wedpho storing and processing my personal data for account, booking, and delivery services in accordance with Jordan PDPL Law No. 24 of 2023.',
     shareDataText: 'Allow necessary contact details to be shared with external service providers only when required.',
     reviewDataRights: 'Review privacy policy & data rights',
-    protectedSession: 'Your account is protected with a salted password hash and private session.',
 
     loadingLabel: 'Gathering the details…',
     genericError: 'We couldn’t load this just now.',
@@ -169,7 +168,7 @@ const translations = {
     signOut: 'تسجيل الخروج',
     workspace: 'مساحة العمل',
     footerTagline: 'صُمم للصور التي ستحتفظون بها للأبد.',
-    footerCopyright: 'عمّان، الأردن · © WEDPHO',
+    footerCopyright: 'عمّان، الأردن · © ويدفو',
     joinPhotographer: 'انضم كمصور',
     privacyAndData: 'الخصوصية والبيانات',
     termsOfUse: 'شروط الاستخدام',
@@ -292,7 +291,6 @@ const translations = {
     consentText: 'أوافق على حفظ ومعالجة بياناتي الشخصية لتشغيل الحساب والحجوزات وتسليم الصور وفق قانون حماية البيانات الشخصية الأردني رقم 24 لسنة 2023.',
     shareDataText: 'السماح بمشاركة البيانات اللازمة مع جهات خارجية عند الضرورة فقط.',
     reviewDataRights: 'مراجعة سياسة الخصوصية وحقوق البيانات',
-    protectedSession: 'حسابك محمي بكلمة مرور مشفرة وجلسة خاصة.',
 
     loadingLabel: 'جاري تحميل التفاصيل…',
     genericError: 'تعذر تحميل البيانات الآن.',
@@ -389,6 +387,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = lang;
+    document.title = lang === 'ar' ? 'ويدفو — مصورو الأعراس في عمّان' : 'Wedpho — Amman Wedding Photographers';
     try {
       localStorage.setItem('wedpho_lang', lang);
     } catch {

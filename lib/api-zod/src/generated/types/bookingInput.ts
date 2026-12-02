@@ -15,14 +15,13 @@ export interface BookingInput {
   eventDate: Date;
   /** @minItems 1 */
   locations: string[];
-  receptionIncluded: boolean;
-  /** @minItems 1 */
-  services: string[];
+  receptionIncluded?: boolean;
+  services?: string[];
   /**
-     * @minimum 1
+     * @minimum 0
      * @maximum 24
      */
-  estimatedHours: number;
+  estimatedHours?: number;
   /**
      * @maxLength 2000
      * @nullable
