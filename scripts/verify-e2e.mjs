@@ -62,14 +62,29 @@ async function waitForHealth() {
   throw new Error(`API server failed to become healthy: ${lastErr}`);
 }
 
-const apiExe = process.env.WEDPHO_API_EXE
-  ? path.resolve(process.env.WEDPHO_API_EXE)
-  : process.platform === 'win32'
-    ? path.resolve('services/wedpho-api/bin/Debug/net9.0/Wedpho.Api.exe')
-    : 'dotnet';
-const apiArgs = process.platform === 'win32'
-  ? []
-  : ['exec', path.resolve('services/wedpho-api/bin/Debug/net9.0/Wedpho.Api.dll')];
+function resolveApiTarget() {
+  if (process.env.WEDPHO_API_EXE) {
+    return { cmd: path.resolve(process.env.WEDPHO_API_EXE), args: [] };
+  }
+  const candidates = ['net10.0', 'net9.0'];
+  for (const tfm of candidates) {
+    const dir = path.resolve(`services/wedpho-api/bin/Debug/${tfm}`);
+    const exe = path.join(dir, 'Wedpho.Api.exe');
+    const dll = path.join(dir, 'Wedpho.Api.dll');
+    if (process.platform === 'win32' && fs.existsSync(exe)) {
+      return { cmd: exe, args: [] };
+    }
+    if (fs.existsSync(dll)) {
+      return { cmd: 'dotnet', args: ['exec', dll] };
+    }
+  }
+  return {
+    cmd: 'dotnet',
+    args: ['run', '--no-launch-profile', '--project', path.resolve('services/wedpho-api/Wedpho.Api.csproj')],
+  };
+}
+
+const { cmd: apiExe, args: apiArgs } = resolveApiTarget();
 
 const apiProc = spawn(
   apiExe,

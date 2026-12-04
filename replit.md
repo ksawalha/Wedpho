@@ -1,45 +1,27 @@
-# [Project name]
+# Wedpho
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+Wedpho is a bilingual wedding photographer marketplace for couples and photographers in Amman.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
-- `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- `pnpm install --frozen-lockfile` - install workspace dependencies
+- `pnpm run dev` - run the Vite frontend and ASP.NET Core API together
+- `pnpm run build` - typecheck and build workspace packages
+- The API uses SQLite by default. Set `MYSQL_CONNECTION_STRING` to use MySQL.
+- Replit's `PORT` is used by the frontend; the API listens on `API_INTERNAL_PORT`.
 
 ## Stack
 
-- pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- pnpm workspaces, Node.js 24, TypeScript, React, and Vite
+- API: ASP.NET Core on .NET 10 (or .NET 9)
+- Database: SQLite by default; MySQL is supported
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/wedpho` - React frontend
+- `services/wedpho-api` - ASP.NET Core API
+- `lib` - shared TypeScript workspace packages
 
-## Architecture decisions
+## Replit
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
-
-## Product
-
-_Describe the high-level user-facing capabilities of this app once they exist._
-
-## User preferences
-
-_Populate as you build — explicit user instructions worth remembering across sessions._
-
-## Gotchas
-
-_Populate as you build — sharp edges, "always run X before Y" rules._
-
-## Pointers
-
-- See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+Use the root `pnpm run dev` command to start both services. Do not start the frontend or API separately unless debugging that service.

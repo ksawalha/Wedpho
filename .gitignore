@@ -53,3 +53,12 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# .NET build outputs & local runtime data
+bin/
+obj/
+*.db
+*.db-shm
+*.db-wal
+services/wedpho-api/App_Data/
+backups/

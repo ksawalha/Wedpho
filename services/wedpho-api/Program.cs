@@ -15,8 +15,27 @@ var mysqlConnection = builder.Configuration["MYSQL_CONNECTION_STRING"];
 var useMySql = !string.IsNullOrWhiteSpace(mysqlConnection);
 var sqlitePath = builder.Configuration["SQLITE_DB_PATH"]
     ?? Path.Combine(Environment.CurrentDirectory, "App_Data", "wedpho.db");
-var backendPort = builder.Configuration["API_INTERNAL_PORT"] ?? "5081";
-builder.WebHost.UseUrls($"http://127.0.0.1:{backendPort}");
+var backendPort = builder.Configuration["API_INTERNAL_PORT"];
+var externalPort = builder.Configuration["PORT"];
+var aspnetUrls = builder.Configuration["ASPNETCORE_URLS"];
+if (!string.IsNullOrWhiteSpace(backendPort))
+{
+    builder.WebHost.UseUrls($"http://127.0.0.1:{backendPort}");
+}
+else if (string.IsNullOrWhiteSpace(aspnetUrls))
+{
+    var standalone = builder.Environment.IsProduction()
+        || string.Equals(builder.Configuration["WEDPHO_STANDALONE"], "1", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(builder.Configuration["WEDPHO_STANDALONE"], "true", StringComparison.OrdinalIgnoreCase);
+    if (standalone && !string.IsNullOrWhiteSpace(externalPort))
+    {
+        builder.WebHost.UseUrls($"http://0.0.0.0:{externalPort}");
+    }
+    else
+    {
+        builder.WebHost.UseUrls("http://127.0.0.1:5081");
+    }
+}
 
 builder.Services.Configure<JsonOptions>(options =>
 {
