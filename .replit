@@ -1,2 +1,5 @@
-modules = ["nodejs-24", "dotnet-10.0"]
+modules = ["nodejs-20", "web"]
 run = "pnpm run dev"
+
+[nix]
+channel = "stable-25_05"
