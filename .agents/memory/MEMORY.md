@@ -1,0 +1,1 @@
+- [Runtime compatibility](runtime-compatibility.md) — keep .NET 9 until EF collection queries have been verified on a newer runtime.

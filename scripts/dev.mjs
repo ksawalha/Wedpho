@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 
 const isWin = process.platform === 'win32';
 const apiPort = process.env.API_INTERNAL_PORT || '5081';
-const webPort = process.env.PORT || '26050';
+const webPort = process.env.PORT || '5000';
 
 function spawnProc(cmd, args, extraEnv = {}) {
   return spawn(cmd, args, {
