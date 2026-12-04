@@ -31,3 +31,11 @@ Use the root `pnpm run dev` command to start both services. Do not start the fro
 - The .NET 9 module is installed in `.replit`; keep it enabled alongside Node.js. Use .NET 9 with the current EF Core 9 dependencies: .NET 10 causes collection-query failures in photographer discovery.
 - Local development uses SQLite and local photo storage; no external database or storage credentials are needed to start.
 - Real email delivery requires SMTP configuration (`SMTP_HOST`, `SMTP_FROM`, and any provider-required credentials). Without it, email is queued rather than delivered.
+
+## Publishing
+
+- Build command: `pnpm install --frozen-lockfile && pnpm run build:publish`.
+- Run command: `pnpm run start:publish`.
+- Publishing builds only the Wedpho frontend and publishes the API in Release mode, copying frontend assets into its `wwwroot`. The compiled ASP.NET server serves both the website and API; Vite is not run in production.
+- The default production port is 5000, overridable with `PORT`.
+- The current Autoscale target does not provide durable local SQLite, uploaded photos, or data-protection keys. Configure the existing external MySQL and object-storage options before using real customer data; local storage is suitable only for a disposable preview.
