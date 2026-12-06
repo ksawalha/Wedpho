@@ -1,4 +1,5 @@
 using System.Text.Encodings.Web;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Wedpho.Api.Data;
@@ -8,6 +9,10 @@ namespace Wedpho.Api.Endpoints;
 
 public static class AuthEndpoints
 {
+    private static readonly Regex EmailPattern = new(
+        @"^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var auth = app.MapGroup("/api/auth");
@@ -32,6 +37,12 @@ public static class AuthEndpoints
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
+        if (!IsValidEmail(input.Email))
+        {
+            return Results.BadRequest(new ApiError("Enter a valid email address, such as name@example.com.", "invalid_email"));
+        }
+        var email = input.Email.Trim();
+
         if (!input.ConsentGiven)
         {
             return Results.BadRequest(new ApiError("Consent is required before Wedpho can store account data.", "consent_required"));
@@ -47,15 +58,15 @@ public static class AuthEndpoints
                 ["password"] = ["Password must be at least 8 characters."]
             });
         }
-        if (await users.FindByEmailAsync(input.Email) is not null)
+        if (await users.FindByEmailAsync(email) is not null)
         {
             return Results.Conflict(new ApiError("An account with this email already exists.", "email_in_use"));
         }
 
         var user = new AppUser
         {
-            UserName = input.Email.Trim(),
-            Email = input.Email.Trim(),
+            UserName = email,
+            Email = email,
             EmailConfirmed = false,
             FullName = input.FullName.Trim(),
             PhoneNumber = input.Phone?.Trim(),
@@ -130,6 +141,11 @@ public static class AuthEndpoints
         UserManager<AppUser> users,
         SignInManager<AppUser> signInManager)
     {
+        if (!IsValidEmail(input.Email))
+        {
+            return Results.BadRequest(new ApiError("Enter a valid email address, such as name@example.com.", "invalid_email"));
+        }
+
         var user = await users.FindByEmailAsync(input.Email.Trim());
         if (user is null)
         {
@@ -166,6 +182,23 @@ public static class AuthEndpoints
     {
         await signInManager.SignOutAsync();
         return Results.NoContent();
+    }
+
+    private static bool IsValidEmail(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            return false;
+        }
+
+        var normalized = email.Trim();
+        if (normalized.Length > 254 || !EmailPattern.IsMatch(normalized))
+        {
+            return false;
+        }
+
+        var localPart = normalized[..normalized.IndexOf('@')];
+        return !localPart.StartsWith('.') && !localPart.EndsWith('.') && !localPart.Contains("..");
     }
 
     private static async Task<IResult> VerifyEmail(

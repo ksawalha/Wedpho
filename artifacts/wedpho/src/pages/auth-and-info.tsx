@@ -20,6 +20,8 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   const isSignUp = mode === 'signup';
   const { t, bi } = useI18n();
   const qc = useQueryClient();
+  const emailPattern =
+    /^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$/i;
   const form = useForm({
     defaultValues: {
       fullName: '',
@@ -44,7 +46,7 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
         {
           data: {
             fullName: v.fullName,
-            email: v.email,
+            email: v.email.trim(),
             password: v.password,
             role: v.role as 'Couple' | 'Photographer',
             phone: v.phone || null,
@@ -54,16 +56,21 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
           },
         },
         {
-          onSuccess: () => setLocation(`/verify-email?email=${encodeURIComponent(v.email)}`),
+          onSuccess: () => setLocation(`/verify-email?email=${encodeURIComponent(v.email.trim())}`),
           onError: (err: unknown) => {
             const msg = (err as { data?: { error?: string } })?.data?.error;
-            setErrorMsg(msg ?? bi('Could not create account. Check your details.', 'تعذر إنشاء الحساب. تحقق من البيانات.'));
+            const code = (err as { data?: { code?: string } })?.data?.code;
+            setErrorMsg(
+              code === 'invalid_email'
+                ? bi('Enter a valid email address, such as name@example.com.', 'أدخل بريداً إلكترونياً صحيحاً، مثل name@example.com.')
+                : msg ?? bi('Could not create account. Check your details.', 'تعذر إنشاء الحساب. تحقق من البيانات.'),
+            );
           },
         },
       );
     } else {
       login.mutate(
-        { data: { email: v.email, password: v.password } },
+        { data: { email: v.email.trim(), password: v.password } },
         {
           onSuccess: (acc) => {
             void qc.invalidateQueries({ queryKey: getGetMyAccountQueryKey() });
@@ -71,7 +78,9 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
           },
           onError: (err: unknown) => {
             const code = (err as { data?: { code?: string; error?: string } })?.data?.code;
-            if (code === 'account_locked') {
+            if (code === 'invalid_email') {
+              setErrorMsg(bi('Enter a valid email address, such as name@example.com.', 'أدخل بريداً إلكترونياً صحيحاً، مثل name@example.com.'));
+            } else if (code === 'account_locked') {
               setErrorMsg(bi('Too many failed attempts. Account temporarily locked for 15 minutes.', 'محاولات دخول فاشلة متكررة. تم قفل الحساب مؤقتاً لمدة 15 دقيقة.'));
             } else if (code === 'email_not_verified') {
               setErrorMsg(bi('Verify your email before signing in.', 'يرجى تأكيد بريدك الإلكتروني قبل تسجيل الدخول.'));
@@ -134,7 +143,7 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
         </div>
 
         <Form {...form}>
-          <form onSubmit={submit} className="mt-6 grid gap-4">
+          <form noValidate onSubmit={submit} className="mt-6 grid gap-4">
             {isSignUp && (
               <>
                 <label className="grid gap-1.5 text-xs">
@@ -182,10 +191,27 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
               {t('email')}
               <input
                 type="email"
-                {...form.register('email', { required: true })}
-                className="rounded-lg border border-input bg-card px-3 py-3 text-sm"
+                autoComplete="email"
+                aria-invalid={!!form.formState.errors.email}
+                aria-describedby={form.formState.errors.email ? 'auth-email-error' : undefined}
+                {...form.register('email', {
+                  required: bi('Enter your email address.', 'أدخل بريدك الإلكتروني.'),
+                  validate: (value) =>
+                    (emailPattern.test(value.trim()) &&
+                      !value.trim().split('@')[0].startsWith('.') &&
+                      !value.trim().split('@')[0].endsWith('.') &&
+                      !value.trim().split('@')[0].includes('..') &&
+                      value.trim().length <= 254) ||
+                    bi('Enter a valid email address, such as name@example.com.', 'أدخل بريداً إلكترونياً صحيحاً، مثل name@example.com.'),
+                })}
+                className={`rounded-lg border bg-card px-3 py-3 text-sm ${form.formState.errors.email ? 'border-destructive focus-visible:outline-destructive' : 'border-input'}`}
                 data-testid="input-email"
               />
+              {form.formState.errors.email && (
+                <span id="auth-email-error" className="text-xs text-destructive" role="alert" data-testid="error-email">
+                  {form.formState.errors.email.message}
+                </span>
+              )}
             </label>
 
             <label className="grid gap-1.5 text-xs">
