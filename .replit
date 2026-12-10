@@ -46,5 +46,5 @@ build = ["sh", "-c", "pnpm install --frozen-lockfile && pnpm run build:publish"]
 [userenv.shared]
 SMTP_FROM = "infojoskiiliton@gmail.com"
 SMTP_HOST = "smtp.gmail.com"
-SMTP_PORT = "465"
+SMTP_PORT = "587"
 SMTP_USE_SSL = "true"
