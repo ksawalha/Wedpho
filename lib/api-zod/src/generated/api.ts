@@ -24,6 +24,7 @@ export const listPhotographersQueryMinPriceMin = 0;
 
 export const listPhotographersQueryMaxPriceMin = 0;
 
+export const listPhotographersQueryMinRatingMin = 1;
 export const listPhotographersQueryMinRatingMax = 5;
 
 
@@ -36,7 +37,7 @@ export const ListPhotographersQueryParams = zod.object({
   "eventDate": zod.date().optional(),
   "minPrice": zod.coerce.number().min(listPhotographersQueryMinPriceMin).optional(),
   "maxPrice": zod.coerce.number().min(listPhotographersQueryMaxPriceMin).optional(),
-  "minRating": zod.coerce.number().min(1).max(listPhotographersQueryMinRatingMax).optional(),
+  "minRating": zod.coerce.number().min(listPhotographersQueryMinRatingMin).max(listPhotographersQueryMinRatingMax).optional(),
   "sort": zod.enum(['recommended', 'rating', 'price-low', 'price-high']).optional()
 })
 
@@ -123,11 +124,18 @@ export const LogoutAccountResponse = zod.void()
 
 
 /**
- * @summary Confirm a registration email address
+ * @summary Confirm a registration email with a six-digit code
  */
+export const verifyAccountEmailBodyCodeMin = 6;
+export const verifyAccountEmailBodyCodeMax = 6;
+
+
+export const verifyAccountEmailBodyCodeRegExp = new RegExp('^[0-9]{6}$');
+
+
 export const VerifyAccountEmailBody = zod.object({
-  "userId": zod.string(),
-  "token": zod.string()
+  "email": zod.email(),
+  "code": zod.string().min(verifyAccountEmailBodyCodeMin).max(verifyAccountEmailBodyCodeMax).regex(verifyAccountEmailBodyCodeRegExp)
 })
 
 export const VerifyAccountEmailResponse = zod.object({
@@ -136,7 +144,7 @@ export const VerifyAccountEmailResponse = zod.object({
 
 
 /**
- * @summary Resend an email verification link
+ * @summary Resend an email verification code
  */
 export const ResendVerificationEmailBody = zod.object({
   "email": zod.email()
@@ -148,7 +156,7 @@ export const ResendVerificationEmailResponse = zod.object({
 
 
 /**
- * @summary Request a password reset link
+ * @summary Request a six-digit password reset code
  */
 export const RequestPasswordResetBody = zod.object({
   "email": zod.email()
@@ -160,8 +168,13 @@ export const RequestPasswordResetResponse = zod.object({
 
 
 /**
- * @summary Reset a password with a verified token
+ * @summary Reset a password with a six-digit code
  */
+export const resetAccountPasswordBodyCodeMin = 6;
+export const resetAccountPasswordBodyCodeMax = 6;
+
+
+export const resetAccountPasswordBodyCodeRegExp = new RegExp('^[0-9]{6}$');
 export const resetAccountPasswordBodyNewPasswordMin = 8;
 export const resetAccountPasswordBodyNewPasswordMax = 128;
 
@@ -169,7 +182,7 @@ export const resetAccountPasswordBodyNewPasswordMax = 128;
 
 export const ResetAccountPasswordBody = zod.object({
   "email": zod.email(),
-  "token": zod.string(),
+  "code": zod.string().min(resetAccountPasswordBodyCodeMin).max(resetAccountPasswordBodyCodeMax).regex(resetAccountPasswordBodyCodeRegExp),
   "newPassword": zod.string().min(resetAccountPasswordBodyNewPasswordMin).max(resetAccountPasswordBodyNewPasswordMax)
 })
 
@@ -255,6 +268,7 @@ export const ListPhotographerReviewsParams = zod.object({
   "photographerId": zod.coerce.number().int()
 })
 
+export const listPhotographerReviewsResponseRatingMin = 1;
 export const listPhotographerReviewsResponseRatingMax = 5;
 
 
@@ -264,7 +278,7 @@ export const ListPhotographerReviewsResponseItem = zod.object({
   "bookingId": zod.int(),
   "photographerId": zod.int(),
   "coupleName": zod.string(),
-  "rating": zod.int().min(1).max(listPhotographerReviewsResponseRatingMax),
+  "rating": zod.int().min(listPhotographerReviewsResponseRatingMin).max(listPhotographerReviewsResponseRatingMax),
   "comment": zod.string(),
   "reviewDate": zod.coerce.date(),
   "reply": zod.string().nullish(),
@@ -294,6 +308,7 @@ export const GetMyAccountResponse = zod.object({
 /**
  * @summary Update account and consent
  */
+export const updateMyAccountBodyFullNameMin = 1;
 export const updateMyAccountBodyFullNameMax = 120;
 
 export const updateMyAccountBodyPhoneMax = 32;
@@ -303,7 +318,7 @@ export const updateMyAccountBodyCoupleNamesMax = 160;
 
 
 export const UpdateMyAccountBody = zod.object({
-  "fullName": zod.string().min(1).max(updateMyAccountBodyFullNameMax).optional(),
+  "fullName": zod.string().min(updateMyAccountBodyFullNameMin).max(updateMyAccountBodyFullNameMax).optional(),
   "phone": zod.string().max(updateMyAccountBodyPhoneMax).nullish(),
   "coupleNames": zod.string().max(updateMyAccountBodyCoupleNamesMax).nullish(),
   "consentGiven": zod.boolean().optional(),
@@ -544,6 +559,7 @@ export const ListMyPackagesResponse = zod.array(ListMyPackagesResponseItem)
 /**
  * @summary Create package
  */
+export const createMyPackageBodyNameMin = 1;
 export const createMyPackageBodyNameMax = 100;
 
 export const createMyPackageBodyDescriptionMax = 1000;
@@ -553,7 +569,7 @@ export const createMyPackageBodyPriceJodMin = 0;
 
 
 export const CreateMyPackageBody = zod.object({
-  "name": zod.string().min(1).max(createMyPackageBodyNameMax),
+  "name": zod.string().min(createMyPackageBodyNameMin).max(createMyPackageBodyNameMax),
   "description": zod.string().max(createMyPackageBodyDescriptionMax),
   "inclusions": zod.array(zod.string()),
   "priceJod": zod.number().min(createMyPackageBodyPriceJodMin),
@@ -581,6 +597,7 @@ export const UpdateMyPackageParams = zod.object({
   "packageId": zod.coerce.number().int()
 })
 
+export const updateMyPackageBodyNameMin = 1;
 export const updateMyPackageBodyNameMax = 100;
 
 export const updateMyPackageBodyDescriptionMax = 1000;
@@ -590,7 +607,7 @@ export const updateMyPackageBodyPriceJodMin = 0;
 
 
 export const UpdateMyPackageBody = zod.object({
-  "name": zod.string().min(1).max(updateMyPackageBodyNameMax),
+  "name": zod.string().min(updateMyPackageBodyNameMin).max(updateMyPackageBodyNameMax),
   "description": zod.string().max(updateMyPackageBodyDescriptionMax),
   "inclusions": zod.array(zod.string()),
   "priceJod": zod.number().min(updateMyPackageBodyPriceJodMin),
@@ -662,16 +679,18 @@ export const RemoveUnavailableDateResponse = zod.void()
 /**
  * @summary Request upload ticket for a portfolio photo
  */
+export const requestPortfolioUploadBodyFileNameMin = 1;
 export const requestPortfolioUploadBodyFileNameMax = 255;
 
+export const requestPortfolioUploadBodySizeBytesMin = 1;
 export const requestPortfolioUploadBodySizeBytesMax = 104857600;
 
 
 
 export const RequestPortfolioUploadBody = zod.object({
-  "fileName": zod.string().min(1).max(requestPortfolioUploadBodyFileNameMax),
+  "fileName": zod.string().min(requestPortfolioUploadBodyFileNameMin).max(requestPortfolioUploadBodyFileNameMax),
   "contentType": zod.string(),
-  "sizeBytes": zod.int().min(1).max(requestPortfolioUploadBodySizeBytesMax)
+  "sizeBytes": zod.int().min(requestPortfolioUploadBodySizeBytesMin).max(requestPortfolioUploadBodySizeBytesMax)
 })
 
 export const RequestPortfolioUploadResponse = zod.object({
@@ -756,12 +775,13 @@ export const ListMyPrintSizesResponse = zod.array(ListMyPrintSizesResponseItem)
 /**
  * @summary Add an offered print size
  */
+export const createPrintSizeBodyLabelMin = 1;
 export const createPrintSizeBodyLabelMax = 64;
 
 
 
 export const CreatePrintSizeBody = zod.object({
-  "label": zod.string().min(1).max(createPrintSizeBodyLabelMax)
+  "label": zod.string().min(createPrintSizeBodyLabelMin).max(createPrintSizeBodyLabelMax)
 })
 
 export const CreatePrintSizeResponse = zod.object({
@@ -824,6 +844,7 @@ export const ListMyBookingsResponse = zod.array(ListMyBookingsResponseItem)
 /**
  * @summary Send a package or custom booking request
  */
+export const createBookingBodyLocationsMin = 1;
 
 export const createBookingBodyEstimatedHoursMin = 0;
 export const createBookingBodyEstimatedHoursMax = 24;
@@ -837,7 +858,7 @@ export const CreateBookingBody = zod.object({
   "packageId": zod.int().nullish(),
   "requestType": zod.enum(['Package', 'Custom']),
   "eventDate": zod.coerce.date(),
-  "locations": zod.array(zod.string()).min(1),
+  "locations": zod.array(zod.string()).min(createBookingBodyLocationsMin),
   "receptionIncluded": zod.boolean().optional(),
   "services": zod.array(zod.string()).optional(),
   "estimatedHours": zod.number().min(createBookingBodyEstimatedHoursMin).max(createBookingBodyEstimatedHoursMax).optional(),
@@ -924,6 +945,7 @@ export const actOnBookingBodyQuotePriceJodMin = 0.01;
 
 export const actOnBookingBodyQuoteConditionsMax = 2000;
 
+export const actOnBookingBodyCancelReasonMin = 1;
 export const actOnBookingBodyCancelReasonMax = 500;
 
 
@@ -932,7 +954,7 @@ export const ActOnBookingBody = zod.object({
   "action": zod.enum(['quote', 'accept-package', 'accept-quote', 'confirm-second-booking', 'reject-second-booking', 'decline', 'withdraw', 'cancel', 'deliver-photos', 'complete']),
   "quotePriceJod": zod.number().min(actOnBookingBodyQuotePriceJodMin).optional(),
   "quoteConditions": zod.string().max(actOnBookingBodyQuoteConditionsMax).optional(),
-  "cancelReason": zod.string().min(1).max(actOnBookingBodyCancelReasonMax).optional(),
+  "cancelReason": zod.string().min(actOnBookingBodyCancelReasonMin).max(actOnBookingBodyCancelReasonMax).optional(),
   "confirmSecondBooking": zod.boolean().optional(),
   "confirmCancellation": zod.boolean().optional()
 })
@@ -1004,16 +1026,18 @@ export const RequestPhotoUploadParams = zod.object({
   "bookingId": zod.coerce.number().int()
 })
 
+export const requestPhotoUploadBodyFileNameMin = 1;
 export const requestPhotoUploadBodyFileNameMax = 255;
 
+export const requestPhotoUploadBodySizeBytesMin = 1;
 export const requestPhotoUploadBodySizeBytesMax = 104857600;
 
 
 
 export const RequestPhotoUploadBody = zod.object({
-  "fileName": zod.string().min(1).max(requestPhotoUploadBodyFileNameMax),
+  "fileName": zod.string().min(requestPhotoUploadBodyFileNameMin).max(requestPhotoUploadBodyFileNameMax),
   "contentType": zod.string(),
-  "sizeBytes": zod.int().min(1).max(requestPhotoUploadBodySizeBytesMax)
+  "sizeBytes": zod.int().min(requestPhotoUploadBodySizeBytesMin).max(requestPhotoUploadBodySizeBytesMax)
 })
 
 export const RequestPhotoUploadResponse = zod.object({
@@ -1030,13 +1054,14 @@ export const CompletePhotoUploadParams = zod.object({
   "bookingId": zod.coerce.number().int()
 })
 
+export const completePhotoUploadBodySizeBytesMin = 1;
 
 
 
 export const CompletePhotoUploadBody = zod.object({
   "fileName": zod.string(),
   "contentType": zod.string(),
-  "sizeBytes": zod.int().min(1),
+  "sizeBytes": zod.int().min(completePhotoUploadBodySizeBytesMin),
   "objectKey": zod.string()
 })
 
@@ -1067,18 +1092,21 @@ export const RequestPhotoDownloadResponse = zod.object({
 /**
  * @summary Review a completed booking once
  */
+export const createReviewBodyRatingMin = 1;
 export const createReviewBodyRatingMax = 5;
 
+export const createReviewBodyCommentMin = 1;
 export const createReviewBodyCommentMax = 3000;
 
 
 
 export const CreateReviewBody = zod.object({
   "bookingId": zod.int(),
-  "rating": zod.int().min(1).max(createReviewBodyRatingMax),
-  "comment": zod.string().min(1).max(createReviewBodyCommentMax)
+  "rating": zod.int().min(createReviewBodyRatingMin).max(createReviewBodyRatingMax),
+  "comment": zod.string().min(createReviewBodyCommentMin).max(createReviewBodyCommentMax)
 })
 
+export const createReviewResponseRatingMin = 1;
 export const createReviewResponseRatingMax = 5;
 
 
@@ -1088,7 +1116,7 @@ export const CreateReviewResponse = zod.object({
   "bookingId": zod.int(),
   "photographerId": zod.int(),
   "coupleName": zod.string(),
-  "rating": zod.int().min(1).max(createReviewResponseRatingMax),
+  "rating": zod.int().min(createReviewResponseRatingMin).max(createReviewResponseRatingMax),
   "comment": zod.string(),
   "reviewDate": zod.coerce.date(),
   "reply": zod.string().nullish(),
@@ -1113,6 +1141,7 @@ export const ActOnReviewBody = zod.object({
   "text": zod.string().max(actOnReviewBodyTextMax).optional()
 })
 
+export const actOnReviewResponseRatingMin = 1;
 export const actOnReviewResponseRatingMax = 5;
 
 
@@ -1122,7 +1151,7 @@ export const ActOnReviewResponse = zod.object({
   "bookingId": zod.int(),
   "photographerId": zod.int(),
   "coupleName": zod.string(),
-  "rating": zod.int().min(1).max(actOnReviewResponseRatingMax),
+  "rating": zod.int().min(actOnReviewResponseRatingMin).max(actOnReviewResponseRatingMax),
   "comment": zod.string(),
   "reviewDate": zod.coerce.date(),
   "reply": zod.string().nullish(),
@@ -1134,6 +1163,7 @@ export const ActOnReviewResponse = zod.object({
 /**
  * @summary List print orders for the current user
  */
+export const listMyPrintOrdersResponseItemsItemQuantityMin = 1;
 
 
 
@@ -1148,7 +1178,7 @@ export const ListMyPrintOrdersResponseItem = zod.object({
   "fileName": zod.string(),
   "printSizeId": zod.int(),
   "printSizeLabel": zod.string(),
-  "quantity": zod.int().min(1)
+  "quantity": zod.int().min(listMyPrintOrdersResponseItemsItemQuantityMin)
 }))
 })
 export const ListMyPrintOrdersResponse = zod.array(ListMyPrintOrdersResponseItem)
@@ -1157,8 +1187,10 @@ export const ListMyPrintOrdersResponse = zod.array(ListMyPrintOrdersResponseItem
 /**
  * @summary Create an order from delivered photos
  */
+export const createPrintOrderBodyItemsItemQuantityMin = 1;
 export const createPrintOrderBodyItemsItemQuantityMax = 500;
 
+export const createPrintOrderBodyItemsMin = 1;
 
 
 
@@ -1167,10 +1199,11 @@ export const CreatePrintOrderBody = zod.object({
   "items": zod.array(zod.object({
   "photoId": zod.int(),
   "printSizeId": zod.int(),
-  "quantity": zod.int().min(1).max(createPrintOrderBodyItemsItemQuantityMax)
-})).min(1)
+  "quantity": zod.int().min(createPrintOrderBodyItemsItemQuantityMin).max(createPrintOrderBodyItemsItemQuantityMax)
+})).min(createPrintOrderBodyItemsMin)
 })
 
+export const createPrintOrderResponseItemsItemQuantityMin = 1;
 
 
 
@@ -1185,7 +1218,7 @@ export const CreatePrintOrderResponse = zod.object({
   "fileName": zod.string(),
   "printSizeId": zod.int(),
   "printSizeLabel": zod.string(),
-  "quantity": zod.int().min(1)
+  "quantity": zod.int().min(createPrintOrderResponseItemsItemQuantityMin)
 }))
 })
 
@@ -1197,6 +1230,7 @@ export const GetPrintOrderParams = zod.object({
   "printOrderId": zod.coerce.number().int()
 })
 
+export const getPrintOrderResponseItemsItemQuantityMin = 1;
 
 
 
@@ -1211,7 +1245,7 @@ export const GetPrintOrderResponse = zod.object({
   "fileName": zod.string(),
   "printSizeId": zod.int(),
   "printSizeLabel": zod.string(),
-  "quantity": zod.int().min(1)
+  "quantity": zod.int().min(getPrintOrderResponseItemsItemQuantityMin)
 }))
 })
 
@@ -1227,6 +1261,7 @@ export const UpdatePrintOrderBody = zod.object({
   "status": zod.enum(['Accepted', 'Sent to print', 'Ready', 'Delivered'])
 })
 
+export const updatePrintOrderResponseItemsItemQuantityMin = 1;
 
 
 
@@ -1241,7 +1276,7 @@ export const UpdatePrintOrderResponse = zod.object({
   "fileName": zod.string(),
   "printSizeId": zod.int(),
   "printSizeLabel": zod.string(),
-  "quantity": zod.int().min(1)
+  "quantity": zod.int().min(updatePrintOrderResponseItemsItemQuantityMin)
 }))
 })
 
@@ -1392,12 +1427,13 @@ export const BlockUserParams = zod.object({
   "userId": zod.coerce.number().int()
 })
 
+export const blockUserBodyReasonMin = 1;
 export const blockUserBodyReasonMax = 1000;
 
 
 
 export const BlockUserBody = zod.object({
-  "reason": zod.string().min(1).max(blockUserBodyReasonMax),
+  "reason": zod.string().min(blockUserBodyReasonMin).max(blockUserBodyReasonMax),
   "confirm": zod.literal(true)
 })
 
@@ -1417,6 +1453,7 @@ export const UnblockUserResponse = zod.void()
 /**
  * @summary List reported reviews
  */
+export const listReportedReviewsResponseRatingMin = 1;
 export const listReportedReviewsResponseRatingMax = 5;
 
 
@@ -1426,7 +1463,7 @@ export const ListReportedReviewsResponseItem = zod.object({
   "bookingId": zod.int(),
   "photographerId": zod.int(),
   "coupleName": zod.string(),
-  "rating": zod.int().min(1).max(listReportedReviewsResponseRatingMax),
+  "rating": zod.int().min(listReportedReviewsResponseRatingMin).max(listReportedReviewsResponseRatingMax),
   "comment": zod.string(),
   "reviewDate": zod.coerce.date(),
   "reply": zod.string().nullish(),

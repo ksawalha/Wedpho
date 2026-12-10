@@ -16,6 +16,24 @@ import {
 import { useI18n } from '@/lib/i18n';
 import { Button, Card, ErrorState, PageTitle } from '@/components/shared';
 
+async function loadPrototypeOtp(email: string, subjectKeyword: string): Promise<string | null> {
+  const response = await fetch('/api/auth/dev-outbox');
+  if (!response.ok) return null;
+
+  const messages = (await response.json()) as Array<{
+    recipient: string;
+    subject: string;
+    htmlBody: string;
+  }>;
+  const normalizedEmail = email.trim().toLowerCase();
+  const message = messages.find(
+    (item) =>
+      item.subject.toLowerCase().includes(subjectKeyword) &&
+      (!normalizedEmail || item.recipient.toLowerCase() === normalizedEmail),
+  );
+  return message?.htmlBody.match(/code(?:\s+is)?[^0-9]{0,80}(\d{6})/i)?.[1] ?? null;
+}
+
 export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   const isSignUp = mode === 'signup';
   const { t, bi } = useI18n();
@@ -270,12 +288,9 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
 export function VerifyPage() {
   const { bi } = useI18n();
   const verificationParams = new URLSearchParams(window.location.search);
+  const emailFromUrl = verificationParams.get('email') || '';
   const form = useForm({
-    defaultValues: {
-      userId: verificationParams.get('userId') || '',
-      token: verificationParams.get('token') || '',
-      email: verificationParams.get('email') || '',
-    },
+    defaultValues: { email: emailFromUrl, code: '' },
   });
   const verify = useVerifyAccountEmail();
   const resend = useResendVerificationEmail();
@@ -284,29 +299,13 @@ export function VerifyPage() {
   const loadFromPrototypeOutbox = async () => {
     setOutboxHint(null);
     try {
-      const res = await fetch('/api/auth/dev-outbox');
-      if (!res.ok) {
-        setOutboxHint(bi('Prototype outbox is only available in Development mode.', 'صندوق الرسائل التجريبي متاح في وضع التطوير فقط.'));
+      const code = await loadPrototypeOtp(form.getValues('email'), 'verify');
+      if (!code) {
+        setOutboxHint(bi('No verification code found. In production, check your email.', 'لم يتم العثور على رمز تحقق. في النسخة المنشورة، تحقق من بريدك الإلكتروني.'));
         return;
       }
-      const items = (await res.json()) as Array<{ recipient: string; subject: string; htmlBody: string }>;
-      const targetEmail = form.getValues('email')?.trim().toLowerCase();
-      const match = items.find(
-        (m) =>
-          m.subject.toLowerCase().includes('verify') &&
-          (!targetEmail || m.recipient.toLowerCase() === targetEmail),
-      );
-      if (!match) {
-        setOutboxHint(bi('No verification email found in prototype outbox yet.', 'لا توجد رسالة تحقق في الصندوق التجريبي بعد.'));
-        return;
-      }
-      const decoded = match.htmlBody.replaceAll('&amp;', '&');
-      const urlMatch = decoded.match(/userId=([^&"']+)&token=([^"'\s<>]+)/);
-      if (urlMatch) {
-        form.setValue('userId', decodeURIComponent(urlMatch[1]));
-        form.setValue('token', decodeURIComponent(urlMatch[2]));
-        setOutboxHint(bi(`Loaded verification token for ${match.recipient}.`, `تم تعبئة رمز التحقق لحساب ${match.recipient}.`));
-      }
+      form.setValue('code', code, { shouldValidate: true });
+      setOutboxHint(bi('Loaded the six-digit code from the prototype outbox.', 'تم تعبئة الرمز المكون من ستة أرقام من صندوق الرسائل التجريبي.'));
     } catch {
       setOutboxHint(bi('Could not read prototype outbox.', 'تعذر قراءة الصندوق التجريبي.'));
     }
@@ -321,12 +320,12 @@ export function VerifyPage() {
         <PageTitle
           eyebrow={bi('One small check', 'تحقق سريع')}
           title={bi('Verify your email', 'تأكيد البريد الإلكتروني')}
-          sub={bi('Enter the user ID and token from your verification email, or request a new link.', 'أدخل رقم المستخدم ورمز التحقق من بريدك الإلكتروني أو اطلب رابطاً جديداً.')}
+          sub={bi('Enter the six-digit code sent to your email, or request a new code.', 'أدخل الرمز المكون من ستة أرقام المرسل إلى بريدك الإلكتروني، أو اطلب رمزاً جديداً.')}
         />
         <div className="mb-4 rounded-xl border border-dashed border-border bg-secondary/40 p-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-muted-foreground">
-              {bi('Running locally without SMTP?', 'تشغّل النسخة التجريبية بدون خادم بريد؟')}
+              {bi('Running locally without email delivery?', 'تشغّل النسخة التجريبية بدون إرسال بريد؟')}
             </span>
             <button
               type="button"
@@ -334,20 +333,36 @@ export function VerifyPage() {
               className="font-semibold text-accent underline"
               data-testid="button-load-dev-verification"
             >
-              {bi('Auto-fill from prototype outbox', 'تعبئة تلقائية من الصندوق التجريبي')}
+              {bi('Auto-fill code from prototype outbox', 'تعبئة الرمز من صندوق الرسائل التجريبي')}
             </button>
           </div>
           {outboxHint && <p className="mt-2 text-primary">{outboxHint}</p>}
         </div>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit((v) => verify.mutate({ data: { userId: v.userId, token: v.token } }))} className="grid gap-4">
+          <form noValidate onSubmit={form.handleSubmit((v) => verify.mutate({ data: { email: v.email.trim(), code: v.code } }))} className="grid gap-4">
+            {emailFromUrl ? (
+              <input type="hidden" {...form.register('email')} />
+            ) : (
+              <label className="grid gap-1 text-xs">
+                {bi('Email', 'البريد الإلكتروني')}
+                <input type="email" autoComplete="email" {...form.register('email', { required: true })} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-verification-email" />
+              </label>
+            )}
             <label className="grid gap-1 text-xs">
-              {bi('User ID', 'رقم المستخدم')}
-              <input {...form.register('userId', { required: true })} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-verification-user-id" />
-            </label>
-            <label className="grid gap-1 text-xs">
-              {bi('Verification token', 'رمز التحقق')}
-              <input {...form.register('token', { required: true })} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-verification-token" />
+              {bi('Six-digit verification code', 'رمز التحقق المكون من ستة أرقام')}
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                {...form.register('code', {
+                  required: bi('Enter the six-digit code.', 'أدخل الرمز المكون من ستة أرقام.'),
+                  validate: (value) => /^\d{6}$/.test(value) || bi('The code must be exactly six digits.', 'يجب أن يتكون الرمز من ستة أرقام بالضبط.'),
+                })}
+                className="rounded-lg border border-input bg-background p-3 text-sm tracking-[0.35em]"
+                data-testid="input-verification-code"
+              />
+              {form.formState.errors.code && <span className="text-destructive" role="alert">{form.formState.errors.code.message}</span>}
             </label>
             <Button type="submit" testId="button-verify-email" disabled={verify.isPending}>
               {verify.isPending ? bi('Checking…', 'جاري التحقق…') : bi('Verify email', 'تأكيد البريد')}
@@ -363,7 +378,7 @@ export function VerifyPage() {
         )}
         {(verify.isError || resend.isError) && (
           <div className="mt-4">
-            <ErrorState message={bi('That link could not be verified. Request a fresh email.', 'تعذر التحقق من الرابط. اطلب رابطاً جديداً.')} />
+            <ErrorState message={bi('That six-digit code is invalid or expired. Request a fresh code and try again.', 'الرمز المكون من ستة أرقام غير صحيح أو منتهي الصلاحية. اطلب رمزاً جديداً وحاول مرة أخرى.')} />
           </div>
         )}
 
@@ -371,7 +386,7 @@ export function VerifyPage() {
           <form onSubmit={form.handleSubmit((v) => resend.mutate({ data: { email: v.email } }))} className="mt-6 flex gap-2">
             <input type="email" placeholder={bi('Email address', 'البريد الإلكتروني')} {...form.register('email')} className="min-w-0 flex-1 rounded-full border border-input bg-background px-4 text-sm" data-testid="input-resend-email" />
             <Button type="submit" variant="outline" testId="button-resend-verification" disabled={resend.isPending}>
-              {bi('Resend link', 'إعادة الإرسال')}
+              {bi('Resend code', 'إعادة إرسال الرمز')}
             </Button>
           </form>
         </Form>
@@ -382,6 +397,7 @@ export function VerifyPage() {
 
 export function ForgotPage() {
   const { bi } = useI18n();
+  const [, setLocation] = useLocation();
   const form = useForm({ defaultValues: { email: '' } });
   const reset = useRequestPasswordReset();
   return (
@@ -390,16 +406,19 @@ export function ForgotPage() {
         <PageTitle
           eyebrow={bi('Account recovery', 'استعادة الحساب')}
           title={bi('A fresh start', 'إعادة تعيين كلمة المرور')}
-          sub={bi('We’ll send a password reset link to your email.', 'سنرسل رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني.')}
+          sub={bi('We’ll send a six-digit password reset code to your email.', 'سنرسل رمزاً مكوناً من ستة أرقام لإعادة تعيين كلمة المرور إلى بريدك الإلكتروني.')}
         />
         <Form {...form}>
-          <form onSubmit={form.handleSubmit((v) => reset.mutate({ data: { email: v.email } }))} className="grid gap-4">
+          <form onSubmit={form.handleSubmit((v) => reset.mutate(
+            { data: { email: v.email.trim() } },
+            { onSuccess: () => setLocation(`/reset-password?email=${encodeURIComponent(v.email.trim())}`) },
+          ))} className="grid gap-4">
             <label className="grid gap-2 text-xs">
               {bi('Email', 'البريد الإلكتروني')}
               <input type="email" {...form.register('email', { required: true })} className="rounded-lg border border-input bg-background px-3 py-3 text-sm" data-testid="input-reset-email" />
             </label>
             <Button type="submit" testId="button-request-reset" disabled={reset.isPending}>
-              {reset.isPending ? bi('Sending…', 'جاري الإرسال…') : bi('Send reset link', 'إرسال الرابط')}
+              {reset.isPending ? bi('Sending…', 'جاري الإرسال…') : bi('Send reset code', 'إرسال رمز الاستعادة')}
             </Button>
           </form>
         </Form>
@@ -416,27 +435,59 @@ export function ForgotPage() {
 export function ResetPage() {
   const { bi } = useI18n();
   const params = new URLSearchParams(window.location.search);
+  const emailFromUrl = params.get('email') || '';
   const form = useForm({
-    defaultValues: { email: params.get('email') || '', token: params.get('token') || '', newPassword: '' },
+    defaultValues: { email: emailFromUrl, code: '', newPassword: '' },
   });
   const reset = useResetAccountPassword();
+  const [outboxHint, setOutboxHint] = useState<string | null>(null);
+  const loadResetCode = async () => {
+    setOutboxHint(null);
+    try {
+      const code = await loadPrototypeOtp(form.getValues('email'), 'reset');
+      if (!code) {
+        setOutboxHint(bi('No reset code found. In production, check your email.', 'لم يتم العثور على رمز استعادة. في النسخة المنشورة، تحقق من بريدك الإلكتروني.'));
+        return;
+      }
+      form.setValue('code', code, { shouldValidate: true });
+      setOutboxHint(bi('Loaded the six-digit code from the prototype outbox.', 'تم تعبئة الرمز المكون من ستة أرقام من صندوق الرسائل التجريبي.'));
+    } catch {
+      setOutboxHint(bi('Could not read prototype outbox.', 'تعذر قراءة الصندوق التجريبي.'));
+    }
+  };
   return (
     <div className="mx-auto max-w-lg px-5 py-20">
       <Card>
         <PageTitle
           eyebrow={bi('Account recovery', 'استعادة الحساب')}
           title={bi('Choose a new password', 'كلمة مرور جديدة')}
-          sub={bi('Passwords must be at least 8 characters.', 'يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.')}
+          sub={bi('Enter the six-digit code from your email and choose a password of at least 8 characters.', 'أدخل الرمز المكون من ستة أرقام من بريدك الإلكتروني واختر كلمة مرور لا تقل عن 8 أحرف.')}
         />
         <Form {...form}>
-          <form onSubmit={form.handleSubmit((v) => reset.mutate({ data: v }))} className="grid gap-4">
+          <form noValidate onSubmit={form.handleSubmit((v) => reset.mutate({ data: { email: v.email.trim(), code: v.code, newPassword: v.newPassword } }))} className="grid gap-4">
+            {emailFromUrl ? (
+              <input type="hidden" {...form.register('email')} />
+            ) : (
+              <label className="grid gap-2 text-xs">
+                {bi('Email', 'البريد الإلكتروني')}
+                <input type="email" {...form.register('email', { required: true })} className="rounded-lg border border-input bg-background px-3 py-3 text-sm" data-testid="input-reset-new-email" />
+              </label>
+            )}
             <label className="grid gap-2 text-xs">
-              {bi('Email', 'البريد الإلكتروني')}
-              <input type="email" {...form.register('email', { required: true })} className="rounded-lg border border-input bg-background px-3 py-3 text-sm" data-testid="input-reset-new-email" />
-            </label>
-            <label className="grid gap-2 text-xs">
-              {bi('Reset token', 'رمز الاستعادة')}
-              <input {...form.register('token', { required: true })} className="rounded-lg border border-input bg-background px-3 py-3 text-sm" data-testid="input-reset-token" />
+              {bi('Six-digit reset code', 'رمز الاستعادة المكون من ستة أرقام')}
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                {...form.register('code', {
+                  required: bi('Enter the six-digit code.', 'أدخل الرمز المكون من ستة أرقام.'),
+                  validate: (value) => /^\d{6}$/.test(value) || bi('The code must be exactly six digits.', 'يجب أن يتكون الرمز من ستة أرقام بالضبط.'),
+                })}
+                className="rounded-lg border border-input bg-background px-3 py-3 text-sm tracking-[0.35em]"
+                data-testid="input-reset-code"
+              />
+              {form.formState.errors.code && <span className="text-destructive" role="alert">{form.formState.errors.code.message}</span>}
             </label>
             <label className="grid gap-2 text-xs">
               {bi('New password', 'كلمة المرور الجديدة')}
@@ -447,12 +498,21 @@ export function ResetPage() {
             </Button>
           </form>
         </Form>
+        <div className="mt-4 rounded-xl border border-dashed border-border bg-secondary/40 p-3 text-xs">
+          <button type="button" onClick={() => void loadResetCode()} className="font-semibold text-accent underline" data-testid="button-load-dev-reset-code">
+            {bi('Running locally? Auto-fill code from prototype outbox', 'تشغّل النسخة التجريبية؟ تعبئة الرمز من صندوق الرسائل')}
+          </button>
+          {outboxHint && <p className="mt-2 text-primary" role="status">{outboxHint}</p>}
+        </div>
         {reset.data && (
           <p className="mt-4 rounded-xl bg-primary/10 p-4 text-sm text-primary" data-testid="status-password-reset-success">
             {reset.data.message} <Link href="/sign-in" className="underline">{bi('Sign in', 'تسجيل الدخول')}</Link>
           </p>
         )}
-        {reset.isError && <ErrorState message={bi('This reset token may have expired.', 'انتهت صلاحية رمز الاستعادة.')} />}
+        {reset.isError && <ErrorState message={bi('The six-digit code may be incorrect or expired. Request a new code.', 'قد يكون الرمز المكون من ستة أرقام غير صحيح أو منتهي الصلاحية. اطلب رمزاً جديداً.')} />}
+        <Link href="/forgot-password" className="mt-5 inline-block text-xs text-accent" data-testid="link-request-another-reset-code">
+          {bi('Request another code', 'طلب رمز جديد')}
+        </Link>
       </Card>
     </div>
   );

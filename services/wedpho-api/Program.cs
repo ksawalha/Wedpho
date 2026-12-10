@@ -128,6 +128,11 @@ Directory.CreateDirectory(keysDir);
 builder.Services.AddDataProtection()
     .SetApplicationName("Wedpho")
     .PersistKeysToFileSystem(new DirectoryInfo(keysDir));
+builder.Services.AddSingleton<ITimeLimitedDataProtector>(serviceProvider =>
+    serviceProvider.GetRequiredService<IDataProtectionProvider>()
+        .CreateProtector("Wedpho.EmailOtp.v1")
+        .ToTimeLimitedDataProtector());
+builder.Services.AddScoped<EmailOtpService>();
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddSingleton<IPhotoStorage, PhotoStorage>();
 builder.Services.AddScoped<AuditWriter>();

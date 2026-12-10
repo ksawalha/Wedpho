@@ -17,8 +17,8 @@ public sealed record RegisterInput(
 
 public sealed record LoginInput(string Email, string Password);
 public sealed record EmailInput(string Email);
-public sealed record EmailVerificationInput(string UserId, string Token);
-public sealed record PasswordResetInput(string Email, string Token, string NewPassword);
+public sealed record EmailVerificationInput(string Email, string Code);
+public sealed record PasswordResetInput(string Email, string Code, string NewPassword);
 
 public sealed record AccountDto(
     int Id,

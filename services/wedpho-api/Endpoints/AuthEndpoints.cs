@@ -1,9 +1,9 @@
-using System.Text.Encodings.Web;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Wedpho.Api.Data;
 using Wedpho.Api.Domain;
+using Wedpho.Api.Services;
 
 namespace Wedpho.Api.Endpoints;
 
@@ -20,7 +20,7 @@ public static class AuthEndpoints
         auth.MapPost("/register", Register).AllowAnonymous();
         auth.MapPost("/login", Login).AllowAnonymous().RequireRateLimiting("login");
         auth.MapPost("/logout", Logout).RequireAuthorization();
-        auth.MapPost("/verify-email", VerifyEmail).AllowAnonymous();
+        auth.MapPost("/verify-email", VerifyEmail).AllowAnonymous().RequireRateLimiting("login");
         auth.MapPost("/resend-verification", ResendVerification).AllowAnonymous().RequireRateLimiting("login");
         auth.MapPost("/forgot-password", ForgotPassword).AllowAnonymous().RequireRateLimiting("login");
         auth.MapPost("/reset-password", ResetPassword).AllowAnonymous().RequireRateLimiting("login");
@@ -32,9 +32,8 @@ public static class AuthEndpoints
         RegisterInput input,
         UserManager<AppUser> users,
         WedphoDbContext db,
-        HttpContext context,
-        IWebHostEnvironment env,
         ILoggerFactory loggerFactory,
+        EmailOtpService otp,
         CancellationToken cancellationToken)
     {
         if (!IsValidEmail(input.Email))
@@ -113,27 +112,21 @@ public static class AuthEndpoints
             db.Photographers.Add(photographer);
         }
 
-        var token = await users.GenerateEmailConfirmationTokenAsync(user);
-        var verificationUrl = BuildFrontendUrl(context, "/verify-email")
-            + $"?userId={user.Id}&token={Uri.EscapeDataString(token)}";
+        var code = await otp.IssueAsync(user, EmailOtpService.VerificationTokenName);
         db.EmailOutbox.Add(new EmailOutbox
         {
             UserId = user.Id,
             Recipient = user.Email!,
             Subject = "Verify your Wedpho email",
-            HtmlBody = $"<p>Confirm your email to finish setting up your Wedpho account.</p><p><a href=\"{HtmlEncoder.Default.Encode(verificationUrl)}\">Verify email</a></p>",
+            HtmlBody = $"<p>Your Wedpho email verification code is <strong>{code}</strong>.</p><p>This code expires in 10 minutes.</p>",
             CreatedAt = DateTime.UtcNow
         });
         await db.SaveChangesAsync(cancellationToken);
 
         var logger = loggerFactory.CreateLogger("Wedpho.Auth");
         logger.LogInformation("A new {Role} account was registered for verification", user.Role);
-        if (env.IsDevelopment())
-        {
-            logger.LogInformation("DEV verification URL for {Email}: {Url}", user.Email, verificationUrl);
-        }
 
-        return Results.Accepted(value: new AuthMessage("Account created. Check your email to verify it before signing in."));
+        return Results.Accepted(value: new AuthMessage("Account created. Enter the six-digit code sent to your email to verify it before signing in."));
     }
 
     private static async Task<IResult> Login(
@@ -203,23 +196,27 @@ public static class AuthEndpoints
 
     private static async Task<IResult> VerifyEmail(
         EmailVerificationInput input,
-        UserManager<AppUser> users)
+        UserManager<AppUser> users,
+        EmailOtpService otp,
+        CancellationToken cancellationToken)
     {
-        if (!int.TryParse(input.UserId, out var id))
+        if (!IsValidEmail(input.Email))
         {
-            return Results.BadRequest(new ApiError("This verification link is invalid.", "invalid_token"));
+            return Results.BadRequest(new ApiError("The six-digit code is incorrect or expired. Request a new code.", "invalid_otp"));
         }
 
-        var user = await users.FindByIdAsync(id.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        if (user is null)
+        var user = await users.FindByEmailAsync(input.Email.Trim());
+        if (user is null || user.EmailConfirmed
+            || !await otp.ConsumeAsync(user, EmailOtpService.VerificationTokenName, input.Code, cancellationToken))
         {
-            return Results.BadRequest(new ApiError("This verification link is invalid.", "invalid_token"));
+            return Results.BadRequest(new ApiError("The six-digit code is incorrect or expired. Request a new code.", "invalid_otp"));
         }
 
-        var result = await users.ConfirmEmailAsync(user, input.Token);
+        user.EmailConfirmed = true;
+        var result = await users.UpdateAsync(user);
         if (!result.Succeeded)
         {
-            return Results.BadRequest(new ApiError("This verification link has expired or is invalid. Request a new one.", "invalid_token"));
+            return Results.Problem("Your email could not be verified. Request a new code and try again.", statusCode: 500);
         }
 
         return Results.Ok(new AuthMessage("Your email is verified. You can now sign in."));
@@ -229,79 +226,102 @@ public static class AuthEndpoints
         EmailInput input,
         UserManager<AppUser> users,
         WedphoDbContext db,
-        HttpContext context,
-        IWebHostEnvironment env,
-        ILoggerFactory loggerFactory,
+        EmailOtpService otp,
         CancellationToken cancellationToken)
     {
+        if (!IsValidEmail(input.Email))
+        {
+            return Results.Accepted(value: new AuthMessage("If that account needs verification, a new six-digit code will arrive shortly."));
+        }
+
         var user = await users.FindByEmailAsync(input.Email.Trim());
         if (user is not null && !user.EmailConfirmed)
         {
-            var token = await users.GenerateEmailConfirmationTokenAsync(user);
-            var link = BuildFrontendUrl(context, "/verify-email")
-                + $"?userId={user.Id}&token={Uri.EscapeDataString(token)}";
+            var code = await otp.IssueAsync(user, EmailOtpService.VerificationTokenName);
             db.EmailOutbox.Add(new EmailOutbox
             {
                 UserId = user.Id,
                 Recipient = user.Email!,
                 Subject = "Verify your Wedpho email",
-                HtmlBody = $"<p><a href=\"{HtmlEncoder.Default.Encode(link)}\">Verify your email</a></p>",
+                HtmlBody = $"<p>Your Wedpho email verification code is <strong>{code}</strong>.</p><p>This code expires in 10 minutes.</p>",
                 CreatedAt = DateTime.UtcNow
             });
             await db.SaveChangesAsync(cancellationToken);
-            if (env.IsDevelopment())
-            {
-                loggerFactory.CreateLogger("Wedpho.Auth").LogInformation("DEV verification URL for {Email}: {Url}", user.Email, link);
-            }
         }
 
-        return Results.Accepted(value: new AuthMessage("If that account needs verification, a new link will arrive shortly."));
+        return Results.Accepted(value: new AuthMessage("If that account needs verification, a new six-digit code will arrive shortly."));
     }
 
     private static async Task<IResult> ForgotPassword(
         EmailInput input,
         UserManager<AppUser> users,
         WedphoDbContext db,
-        HttpContext context,
-        IWebHostEnvironment env,
-        ILoggerFactory loggerFactory,
+        EmailOtpService otp,
         CancellationToken cancellationToken)
     {
+        if (!IsValidEmail(input.Email))
+        {
+            return Results.Accepted(value: new AuthMessage("If an eligible account exists, a six-digit password reset code will arrive shortly."));
+        }
+
         var user = await users.FindByEmailAsync(input.Email.Trim());
         if (user is not null && user.EmailConfirmed && !user.IsBlocked)
         {
-            var token = await users.GeneratePasswordResetTokenAsync(user);
-            var link = BuildFrontendUrl(context, "/reset-password")
-                + $"?email={Uri.EscapeDataString(user.Email!)}&token={Uri.EscapeDataString(token)}";
+            var code = await otp.IssueAsync(user, EmailOtpService.PasswordResetTokenName);
             db.EmailOutbox.Add(new EmailOutbox
             {
                 UserId = user.Id,
                 Recipient = user.Email!,
                 Subject = "Reset your Wedpho password",
-                HtmlBody = $"<p><a href=\"{HtmlEncoder.Default.Encode(link)}\">Reset your password</a></p>",
+                HtmlBody = $"<p>Your Wedpho password reset code is <strong>{code}</strong>.</p><p>This code expires in 10 minutes.</p>",
                 CreatedAt = DateTime.UtcNow
             });
             await db.SaveChangesAsync(cancellationToken);
-            if (env.IsDevelopment())
-            {
-                loggerFactory.CreateLogger("Wedpho.Auth").LogInformation("DEV reset URL for {Email}: {Url}", user.Email, link);
-            }
         }
 
-        return Results.Accepted(value: new AuthMessage("If an eligible account exists, a password reset link will arrive shortly."));
+        return Results.Accepted(value: new AuthMessage("If an eligible account exists, a six-digit password reset code will arrive shortly."));
     }
 
     private static async Task<IResult> ResetPassword(
         PasswordResetInput input,
-        UserManager<AppUser> users)
+        UserManager<AppUser> users,
+        EmailOtpService otp,
+        CancellationToken cancellationToken)
     {
+        if (!IsValidEmail(input.Email))
+        {
+            return Results.BadRequest(new ApiError("The six-digit code is incorrect or expired. Request a new code.", "invalid_otp"));
+        }
+
         var user = await users.FindByEmailAsync(input.Email.Trim());
         if (user is null || user.IsBlocked)
         {
-            return Results.BadRequest(new ApiError("This reset link is invalid or expired.", "invalid_token"));
+            return Results.BadRequest(new ApiError("The six-digit code is incorrect or expired. Request a new code.", "invalid_otp"));
         }
 
-        var result = await users.ResetPasswordAsync(user, input.Token, input.NewPassword);
+        var passwordValidation = IdentityResult.Success;
+        foreach (var validator in users.PasswordValidators)
+        {
+            passwordValidation = await validator.ValidateAsync(users, user, input.NewPassword);
+            if (!passwordValidation.Succeeded)
+            {
+                break;
+            }
+        }
+        if (!passwordValidation.Succeeded)
+        {
+            return Results.ValidationProblem(passwordValidation.Errors
+                .GroupBy(error => error.Code)
+                .ToDictionary(group => group.Key, group => group.Select(error => error.Description).ToArray()));
+        }
+
+        if (!await otp.ConsumeAsync(user, EmailOtpService.PasswordResetTokenName, input.Code, cancellationToken))
+        {
+            return Results.BadRequest(new ApiError("The six-digit code is incorrect or expired. Request a new code.", "invalid_otp"));
+        }
+
+        var token = await users.GeneratePasswordResetTokenAsync(user);
+        var result = await users.ResetPasswordAsync(user, token, input.NewPassword);
         if (!result.Succeeded)
         {
             return Results.ValidationProblem(result.Errors
@@ -312,10 +332,4 @@ public static class AuthEndpoints
         return Results.Ok(new AuthMessage("Your password has been changed. Sign in with the new password."));
     }
 
-    private static string BuildFrontendUrl(HttpContext context, string path)
-    {
-        var forwardedProto = context.Request.Headers["X-Forwarded-Proto"].FirstOrDefault();
-        var scheme = forwardedProto is "https" or "http" ? forwardedProto : context.Request.Scheme;
-        return $"{scheme}://{context.Request.Host}{path}";
-    }
 }

@@ -120,7 +120,7 @@ paths:
     post:
       operationId: verifyAccountEmail
       tags: [account]
-      summary: Confirm a registration email address
+      summary: Confirm a registration email with a six-digit code
       requestBody:
         required: true
         content:
@@ -136,7 +136,7 @@ paths:
     post:
       operationId: resendVerificationEmail
       tags: [account]
-      summary: Resend an email verification link
+      summary: Resend an email verification code
       requestBody:
         required: true
         content:
@@ -152,7 +152,7 @@ paths:
     post:
       operationId: requestPasswordReset
       tags: [account]
-      summary: Request a password reset link
+      summary: Request a six-digit password reset code
       requestBody:
         required: true
         content:
@@ -168,7 +168,7 @@ paths:
     post:
       operationId: resetAccountPassword
       tags: [account]
-      summary: Reset a password with a verified token
+      summary: Reset a password with a six-digit code
       requestBody:
         required: true
         content:
@@ -1058,16 +1058,16 @@ components:
     EmailVerificationInput:
       type: object
       properties:
-        userId: { type: string }
-        token: { type: string }
-      required: [userId, token]
+        email: { type: string, format: email }
+        code: { type: string, pattern: "^[0-9]{6}$", minLength: 6, maxLength: 6 }
+      required: [email, code]
     PasswordResetInput:
       type: object
       properties:
         email: { type: string, format: email }
-        token: { type: string }
+        code: { type: string, pattern: "^[0-9]{6}$", minLength: 6, maxLength: 6 }
         newPassword: { type: string, minLength: 8, maxLength: 128 }
-      required: [email, token, newPassword]
+      required: [email, code, newPassword]
     AuthMessage:
       type: object
       properties:
