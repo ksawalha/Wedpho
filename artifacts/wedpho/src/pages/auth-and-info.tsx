@@ -16,24 +16,6 @@ import {
 import { useI18n } from '@/lib/i18n';
 import { Button, Card, ErrorState, PageTitle } from '@/components/shared';
 
-async function loadPrototypeOtp(email: string, subjectKeyword: string): Promise<string | null> {
-  const response = await fetch('/api/auth/dev-outbox');
-  if (!response.ok) return null;
-
-  const messages = (await response.json()) as Array<{
-    recipient: string;
-    subject: string;
-    htmlBody: string;
-  }>;
-  const normalizedEmail = email.trim().toLowerCase();
-  const message = messages.find(
-    (item) =>
-      item.subject.toLowerCase().includes(subjectKeyword) &&
-      (!normalizedEmail || item.recipient.toLowerCase() === normalizedEmail),
-  );
-  return message?.htmlBody.match(/code(?:\s+is)?[^0-9]{0,80}(\d{6})/i)?.[1] ?? null;
-}
-
 export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   const isSignUp = mode === 'signup';
   const { t, bi } = useI18n();
@@ -294,22 +276,6 @@ export function VerifyPage() {
   });
   const verify = useVerifyAccountEmail();
   const resend = useResendVerificationEmail();
-  const [outboxHint, setOutboxHint] = useState<string | null>(null);
-
-  const loadFromPrototypeOutbox = async () => {
-    setOutboxHint(null);
-    try {
-      const code = await loadPrototypeOtp(form.getValues('email'), 'verify');
-      if (!code) {
-        setOutboxHint(bi('No verification code found. In production, check your email.', 'لم يتم العثور على رمز تحقق. في النسخة المنشورة، تحقق من بريدك الإلكتروني.'));
-        return;
-      }
-      form.setValue('code', code, { shouldValidate: true });
-      setOutboxHint(bi('Loaded the six-digit code from the prototype outbox.', 'تم تعبئة الرمز المكون من ستة أرقام من صندوق الرسائل التجريبي.'));
-    } catch {
-      setOutboxHint(bi('Could not read prototype outbox.', 'تعذر قراءة الصندوق التجريبي.'));
-    }
-  };
 
   return (
     <div className="mx-auto max-w-xl px-5 py-16">
@@ -322,22 +288,6 @@ export function VerifyPage() {
           title={bi('Verify your email', 'تأكيد البريد الإلكتروني')}
           sub={bi('Enter the six-digit code sent to your email, or request a new code.', 'أدخل الرمز المكون من ستة أرقام المرسل إلى بريدك الإلكتروني، أو اطلب رمزاً جديداً.')}
         />
-        <div className="mb-4 rounded-xl border border-dashed border-border bg-secondary/40 p-3 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-muted-foreground">
-              {bi('Running locally without email delivery?', 'تشغّل النسخة التجريبية بدون إرسال بريد؟')}
-            </span>
-            <button
-              type="button"
-              onClick={() => void loadFromPrototypeOutbox()}
-              className="font-semibold text-accent underline"
-              data-testid="button-load-dev-verification"
-            >
-              {bi('Auto-fill code from prototype outbox', 'تعبئة الرمز من صندوق الرسائل التجريبي')}
-            </button>
-          </div>
-          {outboxHint && <p className="mt-2 text-primary">{outboxHint}</p>}
-        </div>
         <Form {...form}>
           <form noValidate onSubmit={form.handleSubmit((v) => verify.mutate({ data: { email: v.email.trim(), code: v.code } }))} className="grid gap-4">
             {emailFromUrl ? (
@@ -440,21 +390,6 @@ export function ResetPage() {
     defaultValues: { email: emailFromUrl, code: '', newPassword: '' },
   });
   const reset = useResetAccountPassword();
-  const [outboxHint, setOutboxHint] = useState<string | null>(null);
-  const loadResetCode = async () => {
-    setOutboxHint(null);
-    try {
-      const code = await loadPrototypeOtp(form.getValues('email'), 'reset');
-      if (!code) {
-        setOutboxHint(bi('No reset code found. In production, check your email.', 'لم يتم العثور على رمز استعادة. في النسخة المنشورة، تحقق من بريدك الإلكتروني.'));
-        return;
-      }
-      form.setValue('code', code, { shouldValidate: true });
-      setOutboxHint(bi('Loaded the six-digit code from the prototype outbox.', 'تم تعبئة الرمز المكون من ستة أرقام من صندوق الرسائل التجريبي.'));
-    } catch {
-      setOutboxHint(bi('Could not read prototype outbox.', 'تعذر قراءة الصندوق التجريبي.'));
-    }
-  };
   return (
     <div className="mx-auto max-w-lg px-5 py-20">
       <Card>
@@ -498,12 +433,6 @@ export function ResetPage() {
             </Button>
           </form>
         </Form>
-        <div className="mt-4 rounded-xl border border-dashed border-border bg-secondary/40 p-3 text-xs">
-          <button type="button" onClick={() => void loadResetCode()} className="font-semibold text-accent underline" data-testid="button-load-dev-reset-code">
-            {bi('Running locally? Auto-fill code from prototype outbox', 'تشغّل النسخة التجريبية؟ تعبئة الرمز من صندوق الرسائل')}
-          </button>
-          {outboxHint && <p className="mt-2 text-primary" role="status">{outboxHint}</p>}
-        </div>
         {reset.data && (
           <p className="mt-4 rounded-xl bg-primary/10 p-4 text-sm text-primary" data-testid="status-password-reset-success">
             {reset.data.message} <Link href="/sign-in" className="underline">{bi('Sign in', 'تسجيل الدخول')}</Link>

@@ -217,19 +217,6 @@ app.MapPhotoEndpoints();
 app.MapReviewAndPrintEndpoints();
 app.MapAdminEndpoints();
 
-if (app.Environment.IsDevelopment())
-{
-    app.MapGet("/api/auth/dev-outbox", async (WedphoDbContext db, CancellationToken cancellationToken) =>
-    {
-        var emails = await db.EmailOutbox.AsNoTracking()
-            .OrderByDescending(item => item.CreatedAt)
-            .Take(20)
-            .Select(item => new { item.Id, item.Recipient, item.Subject, item.HtmlBody, item.CreatedAt, item.SentAt })
-            .ToListAsync(cancellationToken);
-        return Results.Ok(emails);
-    }).AllowAnonymous();
-}
-
 // Serve built frontend SPA when available so the prototype runs as a single process.
 var spaDistCandidates = new[]
 {
