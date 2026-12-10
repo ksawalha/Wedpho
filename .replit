@@ -40,3 +40,11 @@ externalPort = 3000
 deploymentTarget = "autoscale"
 run = ["pnpm", "run", "start:publish"]
 build = ["sh", "-c", "pnpm install --frozen-lockfile && pnpm run build:publish"]
+
+[userenv]
+
+[userenv.shared]
+SMTP_FROM = "infojoskiiliton@gmail.com"
+SMTP_HOST = "smtp.gmail.com"
+SMTP_PORT = "465"
+SMTP_USE_SSL = "true"
