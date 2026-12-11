@@ -90,6 +90,7 @@ public sealed class WedphoDbContext
 
         builder.Entity<Booking>(entity =>
         {
+            entity.Property(x => x.EventTime).HasMaxLength(5);
             var locations = entity.Property(x => x.Locations).HasConversion(listConverter);
             locations.Metadata.SetValueComparer(listComparer);
             var services = entity.Property(x => x.Services).HasConversion(listConverter);

@@ -133,6 +133,10 @@ public sealed class Booking
     public string RequestType { get; set; } = "Package";
 
     public DateTime EventDate { get; set; }
+
+    [MaxLength(5)]
+    public string? EventTime { get; set; }
+
     public List<string> Locations { get; set; } = [];
     public bool ReceptionIncluded { get; set; }
     public List<string> Services { get; set; } = [];

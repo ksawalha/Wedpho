@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'wouter';
 import { useForm } from 'react-hook-form';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Form, FormSubmissionError } from '@/components/ui/form';
 import {
   ArrowDown,
@@ -42,6 +42,7 @@ import {
   getListPhotographerReviewsQueryKey,
   getGetPhotographerQueryKey,
 } from '@workspace/api-client-react';
+import type { Booking, BookingDetailsUpdateInput } from '@workspace/api-client-react';
 import { PREDEFINED_CANCEL_REASONS, useI18n } from '@/lib/i18n';
 import {
   Button,
@@ -210,7 +211,7 @@ export function DashboardPage() {
                   <div>
                     <p className="text-sm font-semibold">{d.role === 'Photographer' ? b.coupleNames : b.photographerName}</p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {b.eventDate} · {b.locations.join(' / ')}
+                      {b.eventDate}{b.eventTime ? ` · ${b.eventTime}` : ''} · {b.locations.join(' / ')}
                     </p>
                   </div>
                   <span className="w-fit rounded-full bg-secondary px-3 py-1.5 text-[10px] font-semibold">
@@ -401,7 +402,7 @@ export function BookingsPage() {
                 </div>
               </div>
               <div>
-                <p className="text-xs font-semibold">{b.eventDate}</p>
+                <p className="text-xs font-semibold">{b.eventDate}{b.eventTime ? ` · ${b.eventTime}` : ''}</p>
                 <p className="mt-1 text-[10px] text-muted-foreground">
                   {b.requestType === 'Package'
                     ? b.packageName || bi('Preset package', 'باقة جاهزة')
@@ -431,6 +432,43 @@ export function BookingDetailPage() {
   const qc = useQueryClient();
 
   const b = booking.data;
+  const bookingDetailsForm = useForm({
+    defaultValues: { eventDate: '', eventTime: '', locations: '', notes: '' },
+  });
+  const [editingDetails, setEditingDetails] = useState(false);
+  const updateBookingDetails = useMutation({
+    mutationFn: async (data: BookingDetailsUpdateInput) => {
+      const response = await fetch(`/api/bookings/${id}/details`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      const result: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw Object.assign(new Error('Booking details could not be updated.'), { data: result });
+      }
+      return result as Booking;
+    },
+    onSuccess: (updated) => {
+      qc.setQueryData(getGetBookingQueryKey(id), updated);
+      void qc.invalidateQueries({ queryKey: getListMyBookingsQueryKey() });
+      void qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+      setEditingDetails(false);
+    },
+  });
+  useEffect(() => {
+    if (!b) return;
+    bookingDetailsForm.reset({
+      eventDate: b.eventDate,
+      eventTime: b.eventTime ?? '',
+      locations: b.locations.join(', '),
+      notes: b.notes ?? '',
+    });
+  }, [b, bookingDetailsForm.reset]);
+
+  const now = new Date();
+  const minEventDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const photographerId = b?.photographerId ?? 0;
   const studio = useGetPhotographer(photographerId, {
     query: { enabled: !!photographerId, queryKey: getGetPhotographerQueryKey(photographerId) },
@@ -465,6 +503,16 @@ export function BookingDetailPage() {
     void qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
     void qc.invalidateQueries({ queryKey: getListBookingPhotosQueryKey(id) });
   };
+
+  const submitBookingDetails = bookingDetailsForm.handleSubmit((values) => {
+    const locations = values.locations.split(',').map((value) => value.trim()).filter(Boolean);
+    updateBookingDetails.mutate({
+      eventDate: values.eventDate,
+      eventTime: values.eventTime,
+      locations,
+      notes: values.notes.trim() || null,
+    });
+  });
 
   const runAction = (payload: Record<string, unknown>) => {
     setActionError(null);
@@ -682,7 +730,7 @@ export function BookingDetailPage() {
       <PageTitle
         eyebrow={bi(`Booking #${b.id}`, `حجز رقم #${b.id}`)}
         title={isPhotographer ? b.coupleNames : b.photographerName}
-        sub={`${isPhotographer ? b.photographerName : b.coupleNames} · ${b.eventDate}`}
+        sub={`${isPhotographer ? b.photographerName : b.coupleNames} · ${b.eventDate}${b.eventTime ? ` · ${b.eventTime}` : ''}`}
         actions={<StatusPill status={b.status} />}
       />
 
@@ -706,8 +754,10 @@ export function BookingDetailPage() {
 
             <div className="mt-6 grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
               <div>
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{bi('Event date', 'تاريخ الحفل')}</p>
-                <p className="mt-1 text-sm font-semibold">{b.eventDate}</p>
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{bi('Event date and time', 'تاريخ ووقت المناسبة')}</p>
+                <p className="mt-1 text-sm font-semibold">
+                  {b.eventDate} · {b.eventTime ?? bi('time not set', 'لم يتم تحديد الوقت')}
+                </p>
               </div>
               {b.requestType === 'Custom' ? (
                 <>
@@ -780,6 +830,107 @@ export function BookingDetailPage() {
                 </div>
               )}
             </div>
+            {isCouple && (b.status === 'Pending' || b.status === 'Quoted') && (
+              <div className="mt-5 border-t border-border pt-5">
+                {!editingDetails ? (
+                  <Button type="button" variant="outline" testId="button-edit-booking-details" onClick={() => setEditingDetails(true)}>
+                    {bi('Edit booking details', 'تعديل تفاصيل الحجز')}
+                  </Button>
+                ) : (
+                  <Form {...bookingDetailsForm}>
+                    <FormSubmissionError error={updateBookingDetails.error} />
+                    {b.status === 'Quoted' && (
+                      <p className="mb-4 rounded-lg bg-secondary/60 p-3 text-xs leading-5 text-muted-foreground">
+                        {bi(
+                          'Changing these details will withdraw the current quote and return the request to the photographer for a new response.',
+                          'سيؤدي تغيير هذه التفاصيل إلى سحب العرض الحالي وإعادة الطلب إلى المصور للرد من جديد.',
+                        )}
+                      </p>
+                    )}
+                    <form noValidate onSubmit={submitBookingDetails} className="grid gap-4 sm:grid-cols-2">
+                      <label className="grid gap-1.5 text-xs">
+                        {bi('Event date', 'تاريخ المناسبة')}
+                        <input
+                          type="date"
+                          min={minEventDate}
+                          {...bookingDetailsForm.register('eventDate', {
+                            required: bi('Choose the event date.', 'اختر تاريخ المناسبة.'),
+                            validate: (value) => value >= minEventDate || bi('Event date cannot be in the past.', 'لا يمكن أن يكون تاريخ المناسبة في الماضي.'),
+                          })}
+                          className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
+                          data-testid="input-edit-booking-date"
+                        />
+                      </label>
+                      <label className="grid gap-1.5 text-xs">
+                        {bi('Event time (Jordan local time)', 'وقت المناسبة (بالتوقيت المحلي في الأردن)')}
+                        <input
+                          type="time"
+                          {...bookingDetailsForm.register('eventTime', {
+                            required: bi('Choose the event time.', 'اختر وقت المناسبة.'),
+                            validate: (value) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) || bi('Enter a valid event time.', 'أدخل وقتاً صحيحاً للمناسبة.'),
+                          })}
+                          className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
+                          data-testid="input-edit-booking-time"
+                        />
+                      </label>
+                      <label className="grid gap-1.5 text-xs sm:col-span-2">
+                        {bi('Locations (comma-separated)', 'المواقع (مفصولة بفواصل)')}
+                        <input
+                          {...bookingDetailsForm.register('locations', {
+                            required: bi('Enter at least one location.', 'أدخل موقعاً واحداً على الأقل.'),
+                            validate: (value) => {
+                              const locations = value.split(',').map((location) => location.trim());
+                              return (locations.length <= 12 && locations.every(Boolean)) || bi('Enter 1–12 locations and separate each with a comma.', 'أدخل من موقع واحد إلى 12 موقعاً وافصل بينها بفاصلة.');
+                            },
+                          })}
+                          className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
+                          data-testid="input-edit-booking-locations"
+                        />
+                      </label>
+                      <label className="grid gap-1.5 text-xs sm:col-span-2">
+                        {bi('Notes (optional)', 'ملاحظات (اختياري)')}
+                        <textarea
+                          rows={3}
+                          maxLength={2000}
+                          {...bookingDetailsForm.register('notes', {
+                            maxLength: { value: 2000, message: bi('Notes must be 2,000 characters or fewer.', 'يجب ألا تتجاوز الملاحظات 2000 حرف.') },
+                          })}
+                          className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
+                          data-testid="input-edit-booking-notes"
+                        />
+                      </label>
+                      <div className="flex flex-wrap gap-2 sm:col-span-2">
+                        <Button type="submit" testId="button-save-booking-details" disabled={updateBookingDetails.isPending}>
+                          {updateBookingDetails.isPending ? bi('Saving…', 'جارٍ الحفظ…') : bi('Save changes', 'حفظ التغييرات')}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          testId="button-cancel-booking-edit"
+                          onClick={() => {
+                            bookingDetailsForm.reset({
+                              eventDate: b.eventDate,
+                              eventTime: b.eventTime ?? '',
+                              locations: b.locations.join(', '),
+                              notes: b.notes ?? '',
+                            });
+                            updateBookingDetails.reset();
+                            setEditingDetails(false);
+                          }}
+                        >
+                          {bi('Keep current details', 'الاحتفاظ بالتفاصيل الحالية')}
+                        </Button>
+                      </div>
+                    </form>
+                  </Form>
+                )}
+              </div>
+            )}
+            {isCouple && b.status === 'Confirmed' && (
+              <p className="mt-5 border-t border-border pt-4 text-xs text-muted-foreground">
+                {bi('This booking is confirmed. Contact the photographer to request a change.', 'تم تأكيد الحجز. تواصل مع المصور لطلب أي تغيير.')}
+              </p>
+            )}
           </Card>
 
           {/* Quote & EFSM Lifecycle Actions */}

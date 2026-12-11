@@ -432,7 +432,7 @@ export function PhotographerPage() {
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   const form = useForm({
-    defaultValues: { eventDate: '', location: '', hours: '8', notes: '' },
+    defaultValues: { eventDate: '', eventTime: '', location: '', hours: '8', notes: '' },
   });
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -488,6 +488,7 @@ export function PhotographerPage() {
           packageId: chosenPackageId,
           requestType: isPackage ? 'Package' : 'Custom',
           eventDate: values.eventDate,
+          eventTime: values.eventTime,
           locations: values.location
             .split(',')
             .map((x) => x.trim())
@@ -883,6 +884,19 @@ export function PhotographerPage() {
                       })}
                       className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
                       data-testid="input-booking-date"
+                    />
+                  </label>
+
+                  <label className={`grid gap-1.5 text-xs ${requestType === 'Package' ? 'sm:col-span-2' : ''}`}>
+                    {bi('Event time (Jordan local time)', 'وقت المناسبة (بالتوقيت المحلي في الأردن)')}
+                    <input
+                      type="time"
+                      {...form.register('eventTime', {
+                        required: bi('Choose the event time.', 'اختر وقت المناسبة.'),
+                        validate: (value) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) || bi('Enter a valid event time.', 'أدخل وقتاً صحيحاً للمناسبة.'),
+                      })}
+                      className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
+                      data-testid="input-booking-time"
                     />
                   </label>
 

@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Identity;
@@ -246,9 +247,44 @@ if (spaRoot is not null)
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<WedphoDbContext>();
     await db.Database.EnsureCreatedAsync();
+    await EnsureBookingEventTimeColumnAsync(db);
     await DataSeeder.SeedAsync(scope.ServiceProvider, app.Logger);
 }
 
 app.Run();
+
+static async Task EnsureBookingEventTimeColumnAsync(WedphoDbContext db)
+{
+    var connection = db.Database.GetDbConnection();
+    var openedHere = connection.State != ConnectionState.Open;
+    if (openedHere)
+    {
+        await connection.OpenAsync();
+    }
+
+    try
+    {
+        await using var check = connection.CreateCommand();
+        check.CommandText = db.Database.IsSqlite()
+            ? "SELECT COUNT(*) FROM pragma_table_info('Bookings') WHERE name = 'EventTime';"
+            : "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'Bookings' AND COLUMN_NAME = 'EventTime';";
+        var columnExists = Convert.ToInt32(await check.ExecuteScalarAsync()) > 0;
+        if (!columnExists)
+        {
+            await using var alter = connection.CreateCommand();
+            alter.CommandText = db.Database.IsSqlite()
+                ? "ALTER TABLE Bookings ADD COLUMN EventTime TEXT NULL;"
+                : "ALTER TABLE `Bookings` ADD COLUMN `EventTime` varchar(5) NULL;";
+            await alter.ExecuteNonQueryAsync();
+        }
+    }
+    finally
+    {
+        if (openedHere)
+        {
+            await connection.CloseAsync();
+        }
+    }
+}
 
 public sealed record RuntimeConfiguration(bool DatabaseConfigured, string DatabaseProvider);

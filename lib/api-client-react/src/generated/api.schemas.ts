@@ -335,6 +335,8 @@ export interface Booking {
   packageName?: string | null;
   requestType: BookingRequestType;
   eventDate: string;
+  /** @nullable */
+  eventTime?: string | null;
   locations: string[];
   receptionIncluded: boolean;
   services: string[];
@@ -372,6 +374,7 @@ export interface BookingInput {
   packageId?: number | null;
   requestType: BookingInputRequestType;
   eventDate: string;
+  eventTime: string;
   /** @minItems 1 */
   locations: string[];
   receptionIncluded?: boolean;
@@ -385,6 +388,15 @@ export interface BookingInput {
      * @maxLength 2000
      * @nullable
      */
+  notes?: string | null;
+}
+
+export interface BookingDetailsUpdateInput {
+  eventDate: string;
+  eventTime: string;
+  /** @minItems 1 */
+  locations: string[];
+  /** @maxLength 2000 */
   notes?: string | null;
 }
 

@@ -592,6 +592,25 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Booking" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /bookings/{bookingId}/details:
+    patch:
+      operationId: updateBookingDetails
+      tags: [booking]
+      summary: Update a pending or quoted booking as the couple
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BookingDetailsUpdateInput" }
+      responses:
+        "200":
+          description: Updated booking; quoted requests return to pending
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Booking" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /bookings/{bookingId}/photos:
     get:
       operationId: listBookingPhotos
@@ -1211,6 +1230,7 @@ components:
         packageName: { type: ["string", "null"] }
         requestType: { type: string, enum: [Package, Custom] }
         eventDate: { type: string, format: date }
+        eventTime: { type: ["string", "null"], pattern: "^(?:[01]\\d|2[0-3]):[0-5]\\d$" }
         locations: { type: array, items: { type: string } }
         receptionIncluded: { type: boolean }
         services: { type: array, items: { type: string } }
@@ -1235,12 +1255,21 @@ components:
         packageId: { type: ["integer", "null"] }
         requestType: { type: string, enum: [Package, Custom] }
         eventDate: { type: string, format: date }
+        eventTime: { type: string, pattern: "^(?:[01]\\d|2[0-3]):[0-5]\\d$" }
         locations: { type: array, minItems: 1, items: { type: string } }
         receptionIncluded: { type: boolean }
         services: { type: array, items: { type: string } }
         estimatedHours: { type: number, minimum: 0, maximum: 24 }
         notes: { type: ["string", "null"], maxLength: 2000 }
-      required: [photographerId, requestType, eventDate, locations]
+      required: [photographerId, requestType, eventDate, eventTime, locations]
+    BookingDetailsUpdateInput:
+      type: object
+      properties:
+        eventDate: { type: string, format: date }
+        eventTime: { type: string, pattern: "^(?:[01]\\d|2[0-3]):[0-5]\\d$" }
+        locations: { type: array, minItems: 1, maxItems: 12, items: { type: string, minLength: 1 } }
+        notes: { type: ["string", "null"], maxLength: 2000 }
+      required: [eventDate, eventTime, locations]
     BookingAction:
       type: object
       properties:

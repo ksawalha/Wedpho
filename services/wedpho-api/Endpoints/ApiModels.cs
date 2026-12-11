@@ -135,10 +135,17 @@ public sealed record BookingInput(
     string RequestType,
     DateOnly EventDate,
     IReadOnlyList<string> Locations,
+    string? EventTime = null,
     bool ReceptionIncluded = false,
     IReadOnlyList<string>? Services = null,
     decimal EstimatedHours = 0,
     string? Notes = null);
+
+public sealed record BookingDetailsUpdateInput(
+    DateOnly EventDate,
+    string? EventTime,
+    IReadOnlyList<string> Locations,
+    string? Notes);
 
 public sealed record BookingActionInput(
     string Action,
@@ -160,6 +167,7 @@ public sealed record BookingDto(
     string? PackageName,
     string RequestType,
     DateOnly EventDate,
+    string? EventTime,
     IReadOnlyList<string> Locations,
     bool ReceptionIncluded,
     IReadOnlyList<string> Services,
@@ -329,6 +337,7 @@ public static class DtoMapper
             booking.Package?.Name,
             booking.RequestType,
             DateOnly.FromDateTime(booking.EventDate),
+            booking.EventTime,
             booking.Locations,
             booking.ReceptionIncluded,
             booking.Services,

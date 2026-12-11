@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -14,6 +15,8 @@ public static class BookingEndpoints
         app.MapPost("/api/bookings", CreateBooking).RequireAuthorization(policy => policy.RequireRole("Couple"));
         app.MapGet("/api/bookings/{bookingId:int}", GetBooking).RequireAuthorization();
         app.MapPatch("/api/bookings/{bookingId:int}", ActOnBooking).RequireAuthorization();
+        app.MapPatch("/api/bookings/{bookingId:int}/details", UpdateBookingDetails)
+            .RequireAuthorization(policy => policy.RequireRole("Couple"));
         return app;
     }
 
@@ -103,6 +106,10 @@ public static class BookingEndpoints
         {
             return Results.Unauthorized();
         }
+        if (!IsValidEventTime(input.EventTime))
+        {
+            return Results.BadRequest(new ApiError("Choose a valid event time.", "invalid_event_time"));
+        }
         var services = input.Services ?? [];
         if (input.RequestType is not ("Package" or "Custom")
             || (input.RequestType == "Package" && input.PackageId is null)
@@ -178,6 +185,7 @@ public static class BookingEndpoints
             PackageId = package?.Id,
             RequestType = input.RequestType,
             EventDate = eventDate,
+            EventTime = input.EventTime,
             Locations = input.Locations.Where(value => !string.IsNullOrWhiteSpace(value))
                 .Select(value => value.Trim()).ToList(),
             ReceptionIncluded = input.RequestType == "Custom" && input.ReceptionIncluded,
@@ -197,7 +205,7 @@ public static class BookingEndpoints
             db,
             photographer.User,
             "New booking request",
-            $"{couple.CoupleNames ?? couple.FullName} sent a request for {input.EventDate:dd MMM yyyy}.",
+            $"{couple.CoupleNames ?? couple.FullName} sent a request for {input.EventDate:dd MMM yyyy} at {input.EventTime}.",
             $"/bookings/{booking.Id}");
         await db.SaveChangesAsync(cancellationToken);
 
@@ -206,6 +214,104 @@ public static class BookingEndpoints
         await db.Entry(booking).Reference(item => item.Package).LoadAsync(cancellationToken);
         await db.Entry(booking).Reference(item => item.Quote).LoadAsync(cancellationToken);
         return Results.Created($"/api/bookings/{booking.Id}", DtoMapper.Booking(booking));
+    }
+
+    private static async Task<IResult> UpdateBookingDetails(
+        int bookingId,
+        BookingDetailsUpdateInput input,
+        System.Security.Claims.ClaimsPrincipal principal,
+        WedphoDbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (EndpointAccess.UserId(principal) is not int coupleUserId)
+        {
+            return Results.Unauthorized();
+        }
+        if (!IsValidEventTime(input.EventTime))
+        {
+            return Results.BadRequest(new ApiError("Choose a valid event time.", "invalid_event_time"));
+        }
+        if (input.EventDate < DateOnly.FromDateTime(DateTime.UtcNow.Date))
+        {
+            return Results.BadRequest(new ApiError("The event date must be today or later.", "event_date_in_past"));
+        }
+        if (input.Locations is null
+            || input.Locations.Count is < 1 or > 12
+            || input.Locations.Any(value => string.IsNullOrWhiteSpace(value))
+            || (input.Notes?.Length ?? 0) > 2000)
+        {
+            return Results.BadRequest(new ApiError("Enter at least one location and keep notes under 2,000 characters.", "invalid_booking_details"));
+        }
+
+        var booking = await db.Bookings
+            .Include(item => item.Photographer).ThenInclude(item => item.User)
+            .Include(item => item.Couple)
+            .Include(item => item.Package)
+            .Include(item => item.Quote)
+            .Include(item => item.Review)
+            .SingleOrDefaultAsync(item => item.Id == bookingId && item.CoupleUserId == coupleUserId, cancellationToken);
+        if (booking is null)
+        {
+            return Results.NotFound(new ApiError("Booking not found.", "not_found"));
+        }
+        if (booking.Status is not ("Pending" or "Quoted"))
+        {
+            return Results.Conflict(new ApiError("Booking details can only be changed before the photographer confirms.", "booking_not_editable"));
+        }
+
+        var newEventDate = input.EventDate.ToDateTime(TimeOnly.MinValue);
+        var unavailable = await db.UnavailableDates.AnyAsync(item =>
+            item.PhotographerId == booking.PhotographerId && item.Date == newEventDate, cancellationToken);
+        if (unavailable)
+        {
+            return Results.Conflict(new ApiError("The photographer marked this date unavailable.", "date_unavailable"));
+        }
+
+        var locations = input.Locations.Select(value => value.Trim()).ToList();
+        var notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim();
+        var changed = booking.EventDate != newEventDate
+            || booking.EventTime != input.EventTime
+            || !booking.Locations.SequenceEqual(locations, StringComparer.Ordinal)
+            || booking.Notes != notes;
+        if (!changed)
+        {
+            return Results.Ok(DtoMapper.Booking(booking));
+        }
+
+        booking.EventDate = newEventDate;
+        booking.EventTime = input.EventTime;
+        booking.Locations = locations;
+        booking.Notes = notes;
+        if (booking.Status == "Quoted")
+        {
+            if (booking.Quote is not null)
+            {
+                db.Quotes.Remove(booking.Quote);
+                booking.Quote = null;
+            }
+            booking.Status = "Pending";
+            booking.ResponseTime = null;
+            booking.QuoteAccepted = false;
+        }
+
+        QueueNotification(
+            db,
+            booking.Photographer.User,
+            "Booking details updated",
+            $"{booking.Couple.CoupleNames ?? booking.Couple.FullName} updated the event to {input.EventDate:dd MMM yyyy} at {input.EventTime}. Review the request details.",
+            $"/bookings/{booking.Id}");
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.Ok(DtoMapper.Booking(booking));
+    }
+
+    private static bool IsValidEventTime(string? value) =>
+        value is not null
+        && TimeOnly.TryParseExact(value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+
+    private static string FormatEventDateTime(Booking booking)
+    {
+        var date = booking.EventDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
+        return string.IsNullOrWhiteSpace(booking.EventTime) ? date : $"{date} at {booking.EventTime}";
     }
 
     private static async Task<IResult> GetBooking(
@@ -299,13 +405,13 @@ public static class BookingEndpoints
                 db,
                 booking.Couple,
                 "Booking confirmed",
-                $"{booking.Photographer.StudioName} confirmed your package booking for {booking.EventDate:dd MMM yyyy}.",
+                $"{booking.Photographer.StudioName} confirmed your package booking for {FormatEventDateTime(booking)}.",
                 $"/bookings/{booking.Id}");
             QueueNotification(
                 db,
                 booking.Photographer.User,
                 "Booking confirmed",
-                $"You confirmed the package booking for {booking.Couple.CoupleNames ?? booking.Couple.FullName} on {booking.EventDate:dd MMM yyyy}.",
+                $"You confirmed the package booking for {booking.Couple.CoupleNames ?? booking.Couple.FullName} on {FormatEventDateTime(booking)}.",
                 $"/bookings/{booking.Id}");
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -329,7 +435,7 @@ public static class BookingEndpoints
                     db,
                     booking.Photographer.User,
                     "Second booking approval needed",
-                    $"{booking.Couple.CoupleNames ?? booking.Couple.FullName} accepted your quote, and you already have a confirmed booking on {booking.EventDate:dd MMM yyyy}. Confirm whether to take a second booking.",
+                    $"{booking.Couple.CoupleNames ?? booking.Couple.FullName} accepted your quote, and you already have a confirmed booking on {FormatEventDateTime(booking)}. Confirm whether to take a second booking.",
                     $"/bookings/{booking.Id}");
             }
             else
@@ -339,13 +445,13 @@ public static class BookingEndpoints
                     db,
                     booking.Photographer.User,
                     "Booking confirmed",
-                    $"{booking.Couple.CoupleNames ?? booking.Couple.FullName} accepted your quote for {booking.EventDate:dd MMM yyyy}.",
+                    $"{booking.Couple.CoupleNames ?? booking.Couple.FullName} accepted your quote for {FormatEventDateTime(booking)}.",
                     $"/bookings/{booking.Id}");
                 QueueNotification(
                     db,
                     booking.Couple,
                     "Booking confirmed",
-                    $"Your booking with {booking.Photographer.StudioName} on {booking.EventDate:dd MMM yyyy} is confirmed.",
+                    $"Your booking with {booking.Photographer.StudioName} on {FormatEventDateTime(booking)} is confirmed.",
                     $"/bookings/{booking.Id}");
             }
 
@@ -368,13 +474,13 @@ public static class BookingEndpoints
                 db,
                 booking.Couple,
                 "Booking confirmed",
-                $"{booking.Photographer.StudioName} confirmed your booking for {booking.EventDate:dd MMM yyyy}.",
+                $"{booking.Photographer.StudioName} confirmed your booking for {FormatEventDateTime(booking)}.",
                 $"/bookings/{booking.Id}");
             QueueNotification(
                 db,
                 booking.Photographer.User,
                 "Booking confirmed",
-                $"Second booking confirmed for {booking.EventDate:dd MMM yyyy}.",
+                $"Second booking confirmed for {FormatEventDateTime(booking)}.",
                 $"/bookings/{booking.Id}");
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -392,7 +498,7 @@ public static class BookingEndpoints
                 db,
                 booking.Couple,
                 "Booking not confirmed",
-                $"Booking not confirmed, {booking.Photographer.StudioName} already has another confirmed booking on {booking.EventDate:dd MMM yyyy}.",
+                $"Booking not confirmed, {booking.Photographer.StudioName} already has another confirmed booking on {FormatEventDateTime(booking)}.",
                 $"/bookings/{booking.Id}");
         }
         else if (input.Action == "decline")
@@ -452,7 +558,7 @@ public static class BookingEndpoints
                 db,
                 recipient,
                 "Booking cancelled",
-                $"The booking for {booking.EventDate:dd MMM yyyy} was cancelled. Reason: {input.CancelReason}.",
+                $"The booking for {FormatEventDateTime(booking)} was cancelled. Reason: {input.CancelReason}.",
                 $"/bookings/{booking.Id}");
         }
         else if (input.Action == "deliver-photos")
