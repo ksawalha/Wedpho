@@ -693,7 +693,12 @@ public static class BookingEndpoints
         int photographerId,
         CancellationToken cancellationToken)
     {
-        if (!db.Database.IsMySql())
+        var commandText = db.Database.IsMySql()
+            ? "SELECT `Id` FROM `Photographers` WHERE `Id` = @photographerId FOR UPDATE"
+            : db.Database.IsNpgsql()
+                ? "SELECT \"Id\" FROM \"Photographers\" WHERE \"Id\" = @photographerId FOR UPDATE"
+                : null;
+        if (commandText is null)
         {
             return;
         }
@@ -701,7 +706,7 @@ public static class BookingEndpoints
         await using var command = connection.CreateCommand();
         command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         command.CommandType = CommandType.Text;
-        command.CommandText = "SELECT `Id` FROM `Photographers` WHERE `Id` = @photographerId FOR UPDATE";
+        command.CommandText = commandText;
         var parameter = command.CreateParameter();
         parameter.ParameterName = "@photographerId";
         parameter.Value = photographerId;

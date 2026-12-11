@@ -1,4 +1,4 @@
-modules = ["nodejs-20", "web", "dotnet-9.0", "python-base-3.13"]
+modules = ["nodejs-20", "web", "dotnet-9.0", "python-base-3.13", "postgresql-16"]
 run = "pnpm run dev"
 
 [nix]

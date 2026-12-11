@@ -41,6 +41,10 @@ public sealed class WedphoDbContext
         builder.Entity<IdentityUserToken<int>>().ToTable("UserTokens");
 
         var isMySql = Database.IsMySql();
+        var isPostgreSql = Database.IsNpgsql();
+        var dateOnlyConverter = new ValueConverter<DateTime, DateOnly>(
+            value => DateOnly.FromDateTime(value),
+            value => value.ToDateTime(TimeOnly.MinValue));
         var listConverter = new ValueConverter<List<string>, string>(
             values => JsonValueConverters.SerializeList(values),
             value => JsonValueConverters.DeserializeList(value));
@@ -74,8 +78,16 @@ public sealed class WedphoDbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        builder.Entity<UnavailableDate>()
-            .HasIndex(x => new { x.PhotographerId, x.Date }).IsUnique();
+        builder.Entity<UnavailableDate>(entity =>
+        {
+            entity.HasIndex(x => new { x.PhotographerId, x.Date }).IsUnique();
+            if (isPostgreSql)
+            {
+                entity.Property(x => x.Date)
+                    .HasConversion(dateOnlyConverter)
+                    .HasColumnType("date");
+            }
+        });
 
         builder.Entity<Package>(entity =>
         {
@@ -100,6 +112,12 @@ public sealed class WedphoDbContext
                 locations.HasColumnType("json");
                 services.HasColumnType("json");
                 entity.Property(x => x.EventDate).HasColumnType("date");
+            }
+            else if (isPostgreSql)
+            {
+                entity.Property(x => x.EventDate)
+                    .HasConversion(dateOnlyConverter)
+                    .HasColumnType("date");
             }
             entity.Property(x => x.EstimatedHours).HasPrecision(5, 2);
             entity.HasIndex(x => new { x.PhotographerId, x.EventDate, x.Status });

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.FileProviders;
+using Npgsql;
 using System.Threading.RateLimiting;
 using Wedpho.Api.Data;
 using Wedpho.Api.Domain;
@@ -12,10 +13,18 @@ using Wedpho.Api.Endpoints;
 using Wedpho.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+var postgresConnection = builder.Configuration["DATABASE_URL"];
+var usePostgres = !string.IsNullOrWhiteSpace(postgresConnection);
 var mysqlConnection = builder.Configuration["MYSQL_CONNECTION_STRING"];
 var useMySql = !string.IsNullOrWhiteSpace(mysqlConnection);
 var sqlitePath = builder.Configuration["SQLITE_DB_PATH"]
     ?? Path.Combine(Environment.CurrentDirectory, "App_Data", "wedpho.db");
+if (builder.Environment.IsProduction() && !usePostgres && !useMySql)
+{
+    throw new InvalidOperationException(
+        "Production requires the persistent DATABASE_URL connection or MYSQL_CONNECTION_STRING. SQLite is only supported for local development.");
+}
+
 var backendPort = builder.Configuration["API_INTERNAL_PORT"];
 var externalPort = builder.Configuration["PORT"];
 var aspnetUrls = builder.Configuration["ASPNETCORE_URLS"];
@@ -45,7 +54,13 @@ builder.Services.Configure<JsonOptions>(options =>
 
 builder.Services.AddDbContext<WedphoDbContext>(options =>
 {
-    if (useMySql)
+    if (usePostgres)
+    {
+        options.UseNpgsql(
+            NormalizePostgresConnectionString(postgresConnection!),
+            postgres => postgres.EnableRetryOnFailure(3));
+    }
+    else if (useMySql)
     {
         options.UseMySql(
             mysqlConnection,
@@ -122,7 +137,9 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 
-builder.Services.AddSingleton(new RuntimeConfiguration(true, useMySql ? "MySQL" : "SQLite"));
+builder.Services.AddSingleton(new RuntimeConfiguration(
+    usePostgres || useMySql || !string.IsNullOrWhiteSpace(sqlitePath),
+    usePostgres ? "PostgreSQL" : useMySql ? "MySQL" : "SQLite"));
 var keysDir = builder.Configuration["DATA_PROTECTION_KEYS_PATH"]
     ?? Path.Combine(Path.GetDirectoryName(sqlitePath) ?? Environment.CurrentDirectory, "keys");
 Directory.CreateDirectory(keysDir);
@@ -246,12 +263,75 @@ if (spaRoot is not null)
 {
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<WedphoDbContext>();
-    await db.Database.EnsureCreatedAsync();
-    await EnsureBookingEventTimeColumnAsync(db);
-    await DataSeeder.SeedAsync(scope.ServiceProvider, app.Logger);
+    if (app.Environment.IsProduction())
+    {
+        // Replit's Publish flow applies managed PostgreSQL schema changes.
+        // Production startup must not create or alter the database schema.
+        await DataSeeder.EnsureRolesAsync(scope.ServiceProvider);
+    }
+    else
+    {
+        await db.Database.EnsureCreatedAsync();
+        if (db.Database.IsSqlite() || db.Database.IsMySql())
+        {
+            await EnsureBookingEventTimeColumnAsync(db);
+        }
+        await DataSeeder.SeedAsync(scope.ServiceProvider, app.Logger);
+    }
 }
 
 app.Run();
+
+static string NormalizePostgresConnectionString(string connectionString)
+{
+    if (!Uri.TryCreate(connectionString, UriKind.Absolute, out var uri)
+        || (uri.Scheme != "postgres" && uri.Scheme != "postgresql"))
+    {
+        return connectionString;
+    }
+
+    var userInfo = uri.UserInfo.Split(':', 2);
+    if (userInfo.Length != 2)
+    {
+        throw new InvalidOperationException(
+            "DATABASE_URL must include a PostgreSQL username and password.");
+    }
+
+    var database = Uri.UnescapeDataString(uri.AbsolutePath.Trim('/'));
+    if (string.IsNullOrWhiteSpace(database))
+    {
+        throw new InvalidOperationException("DATABASE_URL must include a PostgreSQL database name.");
+    }
+
+    var builder = new NpgsqlConnectionStringBuilder
+    {
+        Host = uri.Host,
+        Port = uri.Port > 0 ? uri.Port : 5432,
+        Username = Uri.UnescapeDataString(userInfo[0]),
+        Password = Uri.UnescapeDataString(userInfo[1]),
+        Database = database,
+        SslMode = SslMode.Require
+    };
+
+    foreach (var part in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+    {
+        var pair = part.Split('=', 2);
+        var name = Uri.UnescapeDataString(pair[0].Replace('+', ' '));
+        var value = pair.Length > 1
+            ? Uri.UnescapeDataString(pair[1].Replace('+', ' '))
+            : "";
+        if (name.Equals("sslmode", StringComparison.OrdinalIgnoreCase))
+        {
+            builder.SslMode = Enum.Parse<SslMode>(value, ignoreCase: true);
+        }
+        else if (name.Equals("application_name", StringComparison.OrdinalIgnoreCase))
+        {
+            builder.ApplicationName = value;
+        }
+    }
+
+    return builder.ConnectionString;
+}
 
 static async Task EnsureBookingEventTimeColumnAsync(WedphoDbContext db)
 {

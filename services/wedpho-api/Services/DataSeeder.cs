@@ -8,6 +8,13 @@ namespace Wedpho.Api.Services;
 
 public static class DataSeeder
 {
+    public static async Task EnsureRolesAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<int>>>();
+        await EnsureRolesAsync(roles);
+    }
+
     public static async Task SeedAsync(IServiceProvider services, ILogger logger)
     {
         using var scope = services.CreateScope();
@@ -16,13 +23,7 @@ public static class DataSeeder
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<int>>>();
         var storage = scope.ServiceProvider.GetRequiredService<IPhotoStorage>();
 
-        foreach (var role in new[] { "Couple", "Photographer", "Admin" })
-        {
-            if (!await roles.RoleExistsAsync(role))
-            {
-                await roles.CreateAsync(new IdentityRole<int>(role));
-            }
-        }
+        await EnsureRolesAsync(roles);
 
         if (await db.Users.AnyAsync())
         {
@@ -347,6 +348,22 @@ public static class DataSeeder
         await db.SaveChangesAsync();
 
         logger.LogInformation("Seeded Wedpho Amman initial data (admin@wedpho.jo / couple@wedpho.jo / lina@wedpho.jo).");
+    }
+
+    private static async Task EnsureRolesAsync(RoleManager<IdentityRole<int>> roles)
+    {
+        foreach (var role in new[] { "Couple", "Photographer", "Admin" })
+        {
+            if (!await roles.RoleExistsAsync(role))
+            {
+                var result = await roles.CreateAsync(new IdentityRole<int>(role));
+                if (!result.Succeeded)
+                {
+                    throw new InvalidOperationException(
+                        $"Failed to create the {role} role: {string.Join(", ", result.Errors.Select(error => error.Description))}");
+                }
+            }
+        }
     }
 
     private static async Task<AppUser> CreateUserAsync(
