@@ -1172,9 +1172,9 @@ components:
       type: object
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
-        description: { type: string, maxLength: 1000 }
-        inclusions: { type: array, items: { type: string } }
-        priceJod: { type: number, minimum: 0 }
+        description: { type: string, minLength: 1, maxLength: 1000 }
+        inclusions: { type: array, maxItems: 40, items: { type: string } }
+        priceJod: { type: number, exclusiveMinimum: 0, maximum: 1000000 }
         priceType: { type: string, enum: [Fixed, Hourly] }
       required: [name, description, inclusions, priceJod, priceType]
     PrintSize:

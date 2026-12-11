@@ -270,10 +270,17 @@ export interface PackageInput {
      * @maxLength 100
      */
   name: string;
-  /** @maxLength 1000 */
+  /**
+   * @minLength 1
+   * @maxLength 1000
+   */
   description: string;
+  /** @maxItems 40 */
   inclusions: string[];
-  /** @minimum 0 */
+  /**
+   * @exclusiveMinimum 0
+   * @maximum 1000000
+   */
   priceJod: number;
   priceType: PackageInputPriceType;
 }

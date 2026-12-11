@@ -596,13 +596,16 @@ public static class PhotographerEndpoints
         {
             return "Package name is required and must be no longer than 100 characters.";
         }
-        if (input.Description is null || input.Description.Length > 1000 || input.Inclusions.Count > 40)
+        if (string.IsNullOrWhiteSpace(input.Description)
+            || input.Description.Length > 1000
+            || input.Inclusions is null
+            || input.Inclusions.Count > 40)
         {
-            return "Package description or inclusions exceed the allowed length.";
+            return "Package description is required and must be no longer than 1000 characters; inclusions may contain up to 40 items.";
         }
-        if (input.PriceJod < 0 || input.PriceJod > 1_000_000)
+        if (input.PriceJod <= 0 || input.PriceJod > 1_000_000)
         {
-            return "Enter a valid price in JOD.";
+            return "Enter a price greater than 0 and no more than 1,000,000 JOD.";
         }
         if (input.PriceType is not ("Fixed" or "Hourly"))
         {

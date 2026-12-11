@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useForm } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
-import { Form } from '@/components/ui/form';
+import { Form, FormSubmissionError } from '@/components/ui/form';
 import { ArrowRight, Check, Mail, Pencil, RotateCw } from 'lucide-react';
 import {
   useRegisterAccount,
@@ -14,7 +14,7 @@ import {
   getGetMyAccountQueryKey,
 } from '@workspace/api-client-react';
 import { useI18n } from '@/lib/i18n';
-import { Button, Card, ErrorState, PageTitle } from '@/components/shared';
+import { Button, Card, PageTitle } from '@/components/shared';
 
 export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   const isSignUp = mode === 'signup';
@@ -37,10 +37,8 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   const register = useRegisterAccount();
   const login = useLoginAccount();
   const [, setLocation] = useLocation();
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const submit = form.handleSubmit((v) => {
-    setErrorMsg(null);
     if (isSignUp) {
       register.mutate(
         {
@@ -57,15 +55,6 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
         },
         {
           onSuccess: () => setLocation(`/verify-email?email=${encodeURIComponent(v.email.trim())}`),
-          onError: (err: unknown) => {
-            const msg = (err as { data?: { error?: string } })?.data?.error;
-            const code = (err as { data?: { code?: string } })?.data?.code;
-            setErrorMsg(
-              code === 'invalid_email'
-                ? bi('Enter a valid email address, such as name@example.com.', 'أدخل بريداً إلكترونياً صحيحاً، مثل name@example.com.')
-                : msg ?? bi('Could not create account. Check your details.', 'تعذر إنشاء الحساب. تحقق من البيانات.'),
-            );
-          },
         },
       );
     } else {
@@ -75,20 +64,6 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
           onSuccess: (acc) => {
             void qc.invalidateQueries({ queryKey: getGetMyAccountQueryKey() });
             setLocation(acc.role === 'Admin' ? '/admin' : '/dashboard');
-          },
-          onError: (err: unknown) => {
-            const code = (err as { data?: { code?: string; error?: string } })?.data?.code;
-            if (code === 'invalid_email') {
-              setErrorMsg(bi('Enter a valid email address, such as name@example.com.', 'أدخل بريداً إلكترونياً صحيحاً، مثل name@example.com.'));
-            } else if (code === 'account_locked') {
-              setErrorMsg(bi('Too many failed attempts. Account temporarily locked for 15 minutes.', 'محاولات دخول فاشلة متكررة. تم قفل الحساب مؤقتاً لمدة 15 دقيقة.'));
-            } else if (code === 'email_not_verified') {
-              setErrorMsg(bi('Verify your email before signing in.', 'يرجى تأكيد بريدك الإلكتروني قبل تسجيل الدخول.'));
-            } else if (code === 'account_blocked') {
-              setErrorMsg(bi('This account is blocked by platform administration.', 'هذا الحساب محظور من قبل إدارة المنصة.'));
-            } else {
-              setErrorMsg(bi('Email or password is incorrect.', 'البريد الإلكتروني أو كلمة المرور غير صحيحة.'));
-            }
           },
         },
       );
@@ -143,13 +118,17 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
         </div>
 
         <Form {...form}>
+          <FormSubmissionError error={isSignUp ? register.error : login.error} />
           <form noValidate onSubmit={submit} className="mt-6 grid gap-4">
             {isSignUp && (
               <>
                 <label className="grid gap-1.5 text-xs">
                   {t('fullName')}
                   <input
-                    {...form.register('fullName', { required: true, minLength: 2 })}
+                    {...form.register('fullName', {
+                      required: bi('Enter your full name.', 'أدخل اسمك الكامل.'),
+                      minLength: { value: 2, message: bi('Name must be at least 2 characters.', 'يجب ألا يقل الاسم عن حرفين.') },
+                    })}
                     className="rounded-lg border border-input bg-card px-3 py-3 text-sm"
                     data-testid="input-full-name"
                   />
@@ -219,7 +198,10 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
               <input
                 type="password"
                 minLength={8}
-                {...form.register('password', { required: true, minLength: 8 })}
+                {...form.register('password', {
+                  required: bi('Enter your password.', 'أدخل كلمة المرور.'),
+                  minLength: { value: 8, message: bi('Password must be at least 8 characters.', 'يجب ألا تقل كلمة المرور عن 8 أحرف.') },
+                })}
                 className="rounded-lg border border-input bg-card px-3 py-3 text-sm"
                 data-testid="input-password"
               />
@@ -233,7 +215,11 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
             {isSignUp && (
               <div className="grid gap-3 rounded-xl bg-secondary/55 p-4 text-xs leading-5">
                 <label className="flex items-start gap-2">
-                  <input type="checkbox" required {...form.register('consent', { required: true })} data-testid="checkbox-consent" />
+                  <input
+                    type="checkbox"
+                    {...form.register('consent', { required: bi('Consent is required to create an account.', 'الموافقة مطلوبة لإنشاء الحساب.') })}
+                    data-testid="checkbox-consent"
+                  />
                   <span>{t('consentText')}</span>
                 </label>
                 <label className="flex items-start gap-2">
@@ -244,12 +230,6 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
                   {t('reviewDataRights')}
                 </Link>
               </div>
-            )}
-
-            {errorMsg && (
-              <p className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive" role="alert" data-testid="status-auth-error">
-                {errorMsg}
-              </p>
             )}
 
             <Button type="submit" testId="button-auth-submit" disabled={register.isPending || login.isPending}>
@@ -298,6 +278,7 @@ export function VerifyPage() {
           sub={bi('Enter the six-digit code sent to your email, or request a new code.', 'أدخل الرمز المكون من ستة أرقام المرسل إلى بريدك الإلكتروني، أو اطلب رمزاً جديداً.')}
         />
         <Form {...form}>
+          <FormSubmissionError error={verify.error} />
           <form noValidate onSubmit={form.handleSubmit((v) => verify.mutate({ data: { email: v.email.trim(), code: v.code } }))} className="grid gap-5">
             <div className="rounded-2xl border border-border bg-secondary/35 p-4">
               <div className="flex items-center justify-between gap-3">
@@ -346,7 +327,10 @@ export function VerifyPage() {
                   <input
                     type="email"
                     autoComplete="email"
-                    {...form.register('email', { required: true })}
+                    {...form.register('email', {
+                      required: bi('Enter the email address used to sign up.', 'أدخل البريد الإلكتروني المستخدم للتسجيل.'),
+                      validate: (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) || bi('Enter a valid email address.', 'أدخل بريداً إلكترونياً صحيحاً.'),
+                    })}
                     className="rounded-xl border border-input bg-background px-3 py-2.5 text-sm"
                     data-testid="input-verification-email"
                   />
@@ -382,12 +366,6 @@ export function VerifyPage() {
             {bi('Email verified. Taking you to sign in…', 'تم تأكيد البريد الإلكتروني. جارٍ الانتقال إلى تسجيل الدخول…')}
           </p>
         )}
-        {verify.isError && (
-          <div className="mt-4">
-            <ErrorState message={bi('That six-digit code is invalid or expired. Request a fresh code and try again.', 'الرمز المكون من ستة أرقام غير صحيح أو منتهي الصلاحية. اطلب رمزاً جديداً وحاول مرة أخرى.')} />
-          </div>
-        )}
-
         <div className="mt-6 border-t border-border pt-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -406,7 +384,7 @@ export function VerifyPage() {
             </Button>
           </div>
           {resend.data && <p className="mt-3 text-xs text-primary" role="status">{resend.data.message}</p>}
-          {resend.isError && <div className="mt-3"><ErrorState message={bi('Could not resend the code. Check the email address and try again.', 'تعذر إعادة إرسال الرمز. تحقق من البريد الإلكتروني وحاول مرة أخرى.')} /></div>}
+          <FormSubmissionError error={resend.error} />
         </div>
       </Card>
     </div>
@@ -427,13 +405,22 @@ export function ForgotPage() {
           sub={bi('We’ll send a six-digit password reset code to your email.', 'سنرسل رمزاً مكوناً من ستة أرقام لإعادة تعيين كلمة المرور إلى بريدك الإلكتروني.')}
         />
         <Form {...form}>
+          <FormSubmissionError error={reset.error} />
           <form onSubmit={form.handleSubmit((v) => reset.mutate(
             { data: { email: v.email.trim() } },
             { onSuccess: () => setLocation(`/reset-password?email=${encodeURIComponent(v.email.trim())}`) },
           ))} className="grid gap-4">
             <label className="grid gap-2 text-xs">
               {bi('Email', 'البريد الإلكتروني')}
-              <input type="email" {...form.register('email', { required: true })} className="rounded-lg border border-input bg-background px-3 py-3 text-sm" data-testid="input-reset-email" />
+              <input
+                type="email"
+                {...form.register('email', {
+                  required: bi('Enter your email address.', 'أدخل بريدك الإلكتروني.'),
+                  validate: (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) || bi('Enter a valid email address.', 'أدخل بريداً إلكترونياً صحيحاً.'),
+                })}
+                className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
+                data-testid="input-reset-email"
+              />
             </label>
             <Button type="submit" testId="button-request-reset" disabled={reset.isPending}>
               {reset.isPending ? bi('Sending…', 'جاري الإرسال…') : bi('Send reset code', 'إرسال رمز الاستعادة')}
@@ -441,7 +428,6 @@ export function ForgotPage() {
           </form>
         </Form>
         {reset.data && <p className="mt-4 rounded-xl bg-primary/10 p-4 text-sm text-primary" data-testid="status-reset-request-success">{reset.data.message}</p>}
-        {reset.isError && <ErrorState message={bi('Could not send reset email.', 'تعذر إرسال رابط الاستعادة.')} />}
         <Link href="/sign-in" className="mt-5 inline-block text-xs text-accent" data-testid="link-back-signin">
           {bi('Back to sign in', 'العودة لتسجيل الدخول')}
         </Link>
@@ -467,13 +453,22 @@ export function ResetPage() {
           sub={bi('Enter the six-digit code from your email and choose a password of at least 8 characters.', 'أدخل الرمز المكون من ستة أرقام من بريدك الإلكتروني واختر كلمة مرور لا تقل عن 8 أحرف.')}
         />
         <Form {...form}>
+          <FormSubmissionError error={reset.error} />
           <form noValidate onSubmit={form.handleSubmit((v) => reset.mutate({ data: { email: v.email.trim(), code: v.code, newPassword: v.newPassword } }))} className="grid gap-4">
             {emailFromUrl ? (
               <input type="hidden" {...form.register('email')} />
             ) : (
               <label className="grid gap-2 text-xs">
                 {bi('Email', 'البريد الإلكتروني')}
-                <input type="email" {...form.register('email', { required: true })} className="rounded-lg border border-input bg-background px-3 py-3 text-sm" data-testid="input-reset-new-email" />
+                <input
+                  type="email"
+                  {...form.register('email', {
+                    required: bi('Enter your email address.', 'أدخل بريدك الإلكتروني.'),
+                    validate: (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) || bi('Enter a valid email address.', 'أدخل بريداً إلكترونياً صحيحاً.'),
+                  })}
+                  className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
+                  data-testid="input-reset-new-email"
+                />
               </label>
             )}
             <label className="grid gap-2 text-xs">
@@ -494,7 +489,16 @@ export function ResetPage() {
             </label>
             <label className="grid gap-2 text-xs">
               {bi('New password', 'كلمة المرور الجديدة')}
-              <input type="password" minLength={8} {...form.register('newPassword', { required: true, minLength: 8 })} className="rounded-lg border border-input bg-background px-3 py-3 text-sm" data-testid="input-new-password" />
+              <input
+                type="password"
+                minLength={8}
+                {...form.register('newPassword', {
+                  required: bi('Enter a new password.', 'أدخل كلمة المرور الجديدة.'),
+                  minLength: { value: 8, message: bi('Password must be at least 8 characters.', 'يجب ألا تقل كلمة المرور عن 8 أحرف.') },
+                })}
+                className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
+                data-testid="input-new-password"
+              />
             </label>
             <Button type="submit" testId="button-reset-password" disabled={reset.isPending}>
               {reset.isPending ? bi('Updating…', 'جاري التحديث…') : bi('Save new password', 'حفظ كلمة المرور')}
@@ -506,7 +510,6 @@ export function ResetPage() {
             {reset.data.message} <Link href="/sign-in" className="underline">{bi('Sign in', 'تسجيل الدخول')}</Link>
           </p>
         )}
-        {reset.isError && <ErrorState message={bi('The six-digit code may be incorrect or expired. Request a new code.', 'قد يكون الرمز المكون من ستة أرقام غير صحيح أو منتهي الصلاحية. اطلب رمزاً جديداً.')} />}
         <Link href="/forgot-password" className="mt-5 inline-block text-xs text-accent" data-testid="link-request-another-reset-code">
           {bi('Request another code', 'طلب رمز جديد')}
         </Link>

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'wouter';
 import { useForm } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
-import { Form } from '@/components/ui/form';
+import { Form, FormSubmissionError } from '@/components/ui/form';
 import {
   ArrowLeft,
   ArrowRight,
@@ -434,6 +434,8 @@ export function PhotographerPage() {
   const form = useForm({
     defaultValues: { eventDate: '', location: '', hours: '8', notes: '' },
   });
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const create = useCreateBooking();
   const qc = useQueryClient();
   const p = profile.data;
@@ -802,6 +804,7 @@ export function PhotographerPage() {
               </div>
             ) : (
               <Form {...form}>
+                <FormSubmissionError error={create.error} />
                 <form onSubmit={onSubmit} className="mt-6 grid gap-4 sm:grid-cols-2">
                   {(p.packages?.length ?? 0) > 0 && (
                     <div className="sm:col-span-2">
@@ -864,7 +867,10 @@ export function PhotographerPage() {
                     {t('eventDateLabel')}
                     <input
                       type="date"
-                      {...form.register('eventDate', { required: true })}
+                      {...form.register('eventDate', {
+                        required: bi('Choose the event date.', 'اختر تاريخ المناسبة.'),
+                        validate: (value) => value >= today || bi('Event date cannot be in the past.', 'لا يمكن أن يكون تاريخ المناسبة في الماضي.'),
+                      })}
                       className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
                       data-testid="input-booking-date"
                     />
@@ -878,7 +884,14 @@ export function PhotographerPage() {
                           type="number"
                           min="1"
                           max="24"
-                          {...form.register('hours', { required: true })}
+                          {...form.register('hours', {
+                            valueAsNumber: true,
+                            required: bi('Enter the number of hours.', 'أدخل عدد الساعات.'),
+                            validate: (value) => {
+                              const hours = Number(value);
+                              return (Number.isInteger(hours) && hours >= 1 && hours <= 24) || bi('Enter a whole number from 1 to 24.', 'أدخل عدداً صحيحاً من 1 إلى 24.');
+                            },
+                          })}
                           className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
                           data-testid="input-booking-hours"
                         />
@@ -914,7 +927,10 @@ export function PhotographerPage() {
                     {t('locationsLabel')}{' '}
                     <span className="text-muted-foreground">{t('locationsHint')}</span>
                     <input
-                      {...form.register('location', { required: true })}
+                      {...form.register('location', {
+                        required: bi('Enter the event location.', 'أدخل موقع المناسبة.'),
+                        validate: (value) => value.trim().length > 0 || bi('Enter the event location.', 'أدخل موقع المناسبة.'),
+                      })}
                       placeholder="Jabal Amman, Four Seasons Amman"
                       className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
                       data-testid="input-booking-locations"
@@ -953,11 +969,6 @@ export function PhotographerPage() {
                     />
                   </label>
 
-                  {create.isError && (
-                    <p className="text-xs text-destructive sm:col-span-2" data-testid="status-booking-error">
-                      {t('bookingError')}
-                    </p>
-                  )}
 
                   <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
                     <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">

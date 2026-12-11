@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'wouter';
 import { useForm } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
-import { Form } from '@/components/ui/form';
+import { Form, FormSubmissionError } from '@/components/ui/form';
 import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, Plus, Star, Trash2, Upload, X } from 'lucide-react';
 import {
   useGetMyPhotographerProfile,
@@ -75,8 +75,10 @@ export function ProfilePage() {
 
   const [initialized, setInitialized] = useState(false);
   const [replyDraft, setReplyDraft] = useState<Record<number, string>>({});
+  const [replyDraftError, setReplyDraftError] = useState<Record<number, string>>({});
   const [albumName, setAlbumName] = useState('Weddings');
   const [newSizeLabel, setNewSizeLabel] = useState('');
+  const [newSizeError, setNewSizeError] = useState<string | null>(null);
   const [uploadingPortfolio, setUploadingPortfolio] = useState(false);
   const [confirmDeletePhotoId, setConfirmDeletePhotoId] = useState<number | null>(null);
 
@@ -172,30 +174,75 @@ export function ProfilePage() {
         <div className="space-y-6">
           <Card>
             <Form {...form}>
+              <FormSubmissionError error={update.error} />
               <form onSubmit={onSubmit} className="grid gap-4 md:grid-cols-2">
                 <label className="grid gap-1.5 text-xs">
                   {bi('Studio name', 'اسم الاستوديو')}
-                  <input {...form.register('studioName', { required: true })} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-studio-name" />
+                  <input
+                    {...form.register('studioName', {
+                      required: bi('Enter a studio name.', 'أدخل اسم الاستوديو.'),
+                      validate: (value) => (value.trim().length > 0 && value.trim().length <= 120) || bi('Studio name must be 1–120 characters.', 'يجب أن يتراوح اسم الاستوديو بين حرف واحد و120 حرفاً.'),
+                    })}
+                    className="rounded-lg border border-input bg-background p-3 text-sm"
+                    data-testid="input-studio-name"
+                  />
                 </label>
                 <label className="grid gap-1.5 text-xs">
                   {bi('Years of experience', 'سنوات الخبرة')}
-                  <input type="number" min="0" {...form.register('yearsExperience', { valueAsNumber: true })} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-years-experience" />
+                  <input
+                    type="number"
+                    min="0"
+                    max="80"
+                    step="1"
+                    {...form.register('yearsExperience', {
+                      valueAsNumber: true,
+                      validate: (value) => (Number.isInteger(value) && value >= 0 && value <= 80) || bi('Enter a whole number from 0 to 80.', 'أدخل عدداً صحيحاً من 0 إلى 80.'),
+                    })}
+                    className="rounded-lg border border-input bg-background p-3 text-sm"
+                    data-testid="input-years-experience"
+                  />
                 </label>
                 <label className="grid gap-1.5 text-xs md:col-span-2">
                   {bi('Biography', 'نبذة عن الاستوديو')}
-                  <textarea rows={4} {...form.register('bio')} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-studio-bio" />
+                  <textarea
+                    rows={4}
+                    {...form.register('bio', {
+                      required: bi('Add a short biography.', 'أضف نبذة قصيرة عن الاستوديو.'),
+                      validate: (value) => (value.trim().length > 0 && value.length <= 3000) || bi('Biography must be 1–3000 characters.', 'يجب أن تتراوح النبذة بين حرف واحد و3000 حرف.'),
+                    })}
+                    className="rounded-lg border border-input bg-background p-3 text-sm"
+                    data-testid="input-studio-bio"
+                  />
                 </label>
                 <label className="grid gap-1.5 text-xs">
                   {bi('Areas covered (comma-separated)', 'المناطق المغطاة (مفصولة بفاصلة)')}
-                  <input {...form.register('areasCovered')} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-areas-covered" />
+                  <input
+                    {...form.register('areasCovered', {
+                      validate: (value) => value.split(',').filter((item) => item.trim()).length <= 30 || bi('Enter no more than 30 areas.', 'أدخل 30 منطقة كحد أقصى.'),
+                    })}
+                    className="rounded-lg border border-input bg-background p-3 text-sm"
+                    data-testid="input-areas-covered"
+                  />
                 </label>
                 <label className="grid gap-1.5 text-xs">
                   {bi('Services (Photography, Videography, Cinematic filming)', 'الخدمات')}
-                  <input {...form.register('services')} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-services" />
+                  <input
+                    {...form.register('services', {
+                      validate: (value) => value.split(',').filter((item) => item.trim()).length <= 20 || bi('Enter no more than 20 services.', 'أدخل 20 خدمة كحد أقصى.'),
+                    })}
+                    className="rounded-lg border border-input bg-background p-3 text-sm"
+                    data-testid="input-services"
+                  />
                 </label>
                 <label className="grid gap-1.5 text-xs">
                   {bi('Shooting styles', 'أساليب التصوير')}
-                  <input {...form.register('shootingStyles')} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-shooting-styles" />
+                  <input
+                    {...form.register('shootingStyles', {
+                      validate: (value) => value.split(',').filter((item) => item.trim()).length <= 20 || bi('Enter no more than 20 shooting styles.', 'أدخل 20 أسلوب تصوير كحد أقصى.'),
+                    })}
+                    className="rounded-lg border border-input bg-background p-3 text-sm"
+                    data-testid="input-shooting-styles"
+                  />
                 </label>
                 <label className="grid gap-1.5 text-xs">
                   {bi('Contact details', 'بيانات التواصل')}
@@ -203,7 +250,26 @@ export function ProfilePage() {
                 </label>
                 <label className="grid gap-1.5 text-xs md:col-span-2">
                   {bi('Existing work / social links (one HTTPS URL per line)', 'روابط الأعمال السابقة / انستغرام (رابط في كل سطر)')}
-                  <textarea rows={2} {...form.register('existingWorkLinks')} placeholder="https://instagram.com/yourstudio" className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-existing-links" />
+                  <textarea
+                    rows={2}
+                    {...form.register('existingWorkLinks', {
+                      validate: (value) => {
+                        const links = value.split('\n').map((link) => link.trim()).filter(Boolean);
+                        if (links.length > 30) return bi('Enter no more than 30 portfolio links.', 'أدخل 30 رابطاً للأعمال كحد أقصى.');
+                        return links.every((link) => {
+                          try {
+                            const url = new URL(link);
+                            return url.protocol === 'https:' || url.protocol === 'http:';
+                          } catch {
+                            return false;
+                          }
+                        }) || bi('Each portfolio link must be a valid HTTP or HTTPS URL.', 'يجب أن يكون كل رابط صالحاً ويبدأ بـ HTTP أو HTTPS.');
+                      },
+                    })}
+                    placeholder="https://instagram.com/yourstudio"
+                    className="rounded-lg border border-input bg-background p-3 text-sm"
+                    data-testid="input-existing-links"
+                  />
                 </label>
                 {profile.data?.rejectionReason && (
                   <p className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive md:col-span-2" data-testid="text-rejection-reason">
@@ -217,11 +283,6 @@ export function ProfilePage() {
                   {update.isSuccess && (
                     <span className="text-xs text-primary" data-testid="status-profile-saved">
                       {bi('Changes saved.', 'تم حفظ التغييرات.')}
-                    </span>
-                  )}
-                  {update.isError && (
-                    <span className="text-xs text-destructive" data-testid="status-profile-error">
-                      {bi('Couldn’t save changes.', 'تعذر حفظ التغييرات.')}
                     </span>
                   )}
                 </div>
@@ -334,7 +395,13 @@ export function ProfilePage() {
             <div className="mt-4 flex flex-wrap gap-2">
               <input
                 value={newSizeLabel}
-                onChange={(e) => setNewSizeLabel(e.target.value)}
+                maxLength={64}
+                aria-invalid={!!newSizeError}
+                onChange={(e) => {
+                  setNewSizeLabel(e.target.value);
+                  setNewSizeError(null);
+                  createPrintSize.reset();
+                }}
                 placeholder="e.g. 20×30 cm"
                 className="rounded-full border border-input bg-background px-4 py-2 text-xs"
                 data-testid="input-new-print-size"
@@ -342,23 +409,36 @@ export function ProfilePage() {
               <Button
                 variant="outline"
                 testId="button-add-print-size"
-                disabled={!newSizeLabel.trim() || createPrintSize.isPending}
-                onClick={() =>
+                disabled={createPrintSize.isPending}
+                onClick={() => {
+                  const label = newSizeLabel.trim();
+                  if (!label) {
+                    setNewSizeError(bi('Enter a print size label.', 'أدخل اسم حجم الطباعة.'));
+                    return;
+                  }
+                  if (label.length > 64) {
+                    setNewSizeError(bi('Print size label must be 64 characters or fewer.', 'يجب ألا يتجاوز اسم حجم الطباعة 64 حرفاً.'));
+                    return;
+                  }
+                  setNewSizeError(null);
                   createPrintSize.mutate(
-                    { data: { label: newSizeLabel.trim() } },
+                    { data: { label } },
                     {
                       onSuccess: () => {
                         setNewSizeLabel('');
+                        setNewSizeError(null);
                         void qc.invalidateQueries({ queryKey: getListMyPrintSizesQueryKey() });
                         void qc.invalidateQueries({ queryKey: getGetMyPhotographerProfileQueryKey() });
                       },
                     },
-                  )
-                }
+                  );
+                }}
               >
                 <Plus size={14} /> {bi('Add print size', 'إضافة حجم')}
               </Button>
             </div>
+            {newSizeError && <p className="mt-2 text-xs text-destructive" role="alert" data-testid="status-print-size-validation">{newSizeError}</p>}
+            <FormSubmissionError error={createPrintSize.error} />
             <div className="mt-4 flex flex-wrap gap-2">
               {(printSizes.data ?? []).map((sz) => (
                 <span key={sz.id} className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary/45 px-3 py-1.5 text-xs">
@@ -410,6 +490,7 @@ export function ProfilePage() {
                 </div>
               ) : (
                 <div className="mt-4 grid gap-3">
+                  <FormSubmissionError error={respond.error} />
                   {reviews.data.map((review) => (
                     <div key={review.id} className="rounded-xl border border-border p-4" data-testid={`studio-review-${review.id}`}>
                       <div className="flex justify-between">
@@ -430,7 +511,12 @@ export function ProfilePage() {
                         <div className="mt-3 flex gap-2">
                           <input
                             value={replyDraft[review.id] || ''}
-                            onChange={(e) => setReplyDraft((old) => ({ ...old, [review.id]: e.target.value }))}
+                            aria-invalid={!!replyDraftError[review.id]}
+                            onChange={(e) => {
+                              setReplyDraft((old) => ({ ...old, [review.id]: e.target.value }));
+                              setReplyDraftError((old) => ({ ...old, [review.id]: '' }));
+                              respond.reset();
+                            }}
                             maxLength={2000}
                             placeholder={bi('Write one public reply', 'اكتب رداً عاماً واحداً')}
                             className="min-w-0 flex-1 rounded-full border border-input bg-background px-4 text-xs"
@@ -438,23 +524,30 @@ export function ProfilePage() {
                           />
                           <Button
                             testId={`button-reply-review-${review.id}`}
-                            disabled={!replyDraft[review.id] || respond.isPending}
-                            onClick={() =>
+                            disabled={respond.isPending}
+                            onClick={() => {
+                              const text = (replyDraft[review.id] || '').trim();
+                              if (!text) {
+                                setReplyDraftError((old) => ({ ...old, [review.id]: bi('Write a reply before submitting.', 'اكتب الرد قبل الإرسال.') }));
+                                return;
+                              }
+                              setReplyDraftError((old) => ({ ...old, [review.id]: '' }));
                               respond.mutate(
-                                { reviewId: review.id, data: { action: 'reply', text: replyDraft[review.id] } },
+                                { reviewId: review.id, data: { action: 'reply', text } },
                                 {
                                   onSuccess: () => {
                                     setReplyDraft((old) => ({ ...old, [review.id]: '' }));
                                     void qc.invalidateQueries({ queryKey: getListPhotographerReviewsQueryKey(profile.data!.id) });
                                   },
                                 },
-                              )
-                            }
+                              );
+                            }}
                           >
                             {bi('Reply', 'رد')}
                           </Button>
                         </div>
                       )}
+                      {replyDraftError[review.id] && <p className="mt-2 text-xs text-destructive" role="alert">{replyDraftError[review.id]}</p>}
                     </div>
                   ))}
                 </div>
@@ -593,29 +686,71 @@ export function PackagesPage() {
           <h2 className="mt-2 font-editorial text-3xl">{editing ? bi('Edit package', 'تعديل الباقة') : bi('New package', 'باقة جديدة')}</h2>
         </div>
         <Form {...form}>
+          <FormSubmissionError error={editing ? update.error : create.error} />
           <form onSubmit={save} className="grid gap-4 md:grid-cols-2">
             <label className="grid gap-1 text-xs">
               {bi('Package name', 'اسم الباقة')}
-              <input {...form.register('name', { required: true })} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-package-name" />
+              <input
+                {...form.register('name', {
+                  required: bi('Enter a package name.', 'أدخل اسم الباقة.'),
+                  validate: (value) => (value.trim().length > 0 && value.trim().length <= 100) || bi('Package name must be 1–100 characters.', 'يجب أن يتراوح اسم الباقة بين حرف واحد و100 حرف.'),
+                })}
+                className="rounded-lg border border-input bg-background p-3 text-sm"
+                data-testid="input-package-name"
+              />
             </label>
             <label className="grid gap-1 text-xs">
               {bi('Price in JOD', 'السعر بالدينار الأردني')}
-              <input type="number" min="0" {...form.register('priceJod', { valueAsNumber: true })} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-package-price" />
+              <input
+                type="number"
+                min="0.01"
+                max="1000000"
+                step="0.01"
+                aria-describedby="package-price-help"
+                {...form.register('priceJod', {
+                  valueAsNumber: true,
+                  validate: (value) => (Number.isFinite(value) && value > 0 && value <= 1_000_000) || bi('Enter a price greater than 0 and no more than 1,000,000 JOD.', 'أدخل سعراً أكبر من 0 ولا يتجاوز 1,000,000 دينار أردني.'),
+                })}
+                className="rounded-lg border border-input bg-background p-3 text-sm"
+                data-testid="input-package-price"
+              />
+              <span id="package-price-help" className="text-[11px] text-muted-foreground">
+                {bi('Price must be greater than 0 JOD.', 'يجب أن يكون السعر أكبر من 0 دينار أردني.')}
+              </span>
             </label>
             <label className="grid gap-1 text-xs">
               {bi('Pricing type', 'نوع التسعير')}
-              <select {...form.register('priceType')} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="select-package-price-type">
+              <select
+                {...form.register('priceType', { required: bi('Choose a pricing type.', 'اختر نوع التسعير.') })}
+                className="rounded-lg border border-input bg-background p-3 text-sm"
+                data-testid="select-package-price-type"
+              >
                 <option value="Fixed">{bi('Fixed price', 'سعر ثابت')}</option>
                 <option value="Hourly">{bi('Hourly', 'بالساعة')}</option>
               </select>
             </label>
             <label className="grid gap-1 text-xs">
               {bi('Description', 'الوصف')}
-              <textarea {...form.register('description')} rows={2} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-package-description" />
+              <textarea
+                {...form.register('description', {
+                  required: bi('Add a package description.', 'أضف وصفاً للباقة.'),
+                  validate: (value) => (value.trim().length > 0 && value.length <= 1000) || bi('Description must be 1–1000 characters.', 'يجب أن يتراوح الوصف بين حرف واحد و1000 حرف.'),
+                })}
+                rows={2}
+                className="rounded-lg border border-input bg-background p-3 text-sm"
+                data-testid="input-package-description"
+              />
             </label>
             <label className="grid gap-1 text-xs md:col-span-2">
               {bi('Inclusions (one per line)', 'ما تشمله الباقة (عنصر في كل سطر)')}
-              <textarea {...form.register('inclusions')} rows={4} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-package-inclusions" />
+              <textarea
+                {...form.register('inclusions', {
+                  validate: (value) => value.split('\n').filter((line) => line.trim()).length <= 40 || bi('Enter no more than 40 inclusions.', 'أدخل 40 عنصراً كحد أقصى.'),
+                })}
+                rows={4}
+                className="rounded-lg border border-input bg-background p-3 text-sm"
+                data-testid="input-package-inclusions"
+              />
             </label>
             <div className="flex gap-2 md:col-span-2">
               <Button type="submit" testId="button-save-package" disabled={create.isPending || update.isPending}>
@@ -670,6 +805,8 @@ export function AvailabilityPage() {
   const remove = useRemoveUnavailableDate();
   const qc = useQueryClient();
   const form = useForm({ defaultValues: { date: '', reason: '' } });
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const submit = form.handleSubmit((v) =>
     add.mutate(
       { data: { date: v.date, reason: v.reason || null } },
@@ -695,10 +832,20 @@ export function AvailabilityPage() {
           <p className="font-mono text-[9px] uppercase tracking-[.2em] text-accent">{bi('Block a date', 'إغلاق تاريخ')}</p>
           <h2 className="mt-2 font-editorial text-3xl">{bi('Keep your calendar up to date.', 'حدّث تقويمك باستمرار.')}</h2>
           <Form {...form}>
+            <FormSubmissionError error={add.error} />
             <form onSubmit={submit} className="mt-5 grid gap-3">
               <label className="grid gap-1 text-xs">
                 {bi('Date', 'التاريخ')}
-                <input type="date" {...form.register('date', { required: true })} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-unavailable-date" />
+                <input
+                  type="date"
+                  min={today}
+                  {...form.register('date', {
+                    required: bi('Choose a date.', 'اختر تاريخاً.'),
+                    validate: (value) => value >= today || bi('Date cannot be in the past.', 'لا يمكن اختيار تاريخ في الماضي.'),
+                  })}
+                  className="rounded-lg border border-input bg-background p-3 text-sm"
+                  data-testid="input-unavailable-date"
+                />
               </label>
               <label className="grid gap-1 text-xs">
                 {bi('Reason (optional)', 'السبب (اختياري)')}
@@ -709,11 +856,6 @@ export function AvailabilityPage() {
               </Button>
             </form>
           </Form>
-          {add.isError && (
-            <p className="mt-3 text-xs text-destructive" data-testid="status-date-error">
-              {bi('Couldn’t update availability.', 'تعذر تحديث التوفر.')}
-            </p>
-          )}
         </Card>
 
         <Card>

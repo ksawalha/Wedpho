@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useParams } from 'wouter';
 import { useForm } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
-import { Form } from '@/components/ui/form';
+import { Form, FormSubmissionError } from '@/components/ui/form';
 import { ArrowDown, ArrowLeft, ArrowRight, Check, Download, Image, Lock, X } from 'lucide-react';
 import {
   useGetMyAccount,
@@ -317,7 +317,14 @@ export function SettingsPage() {
               <form onSubmit={submit} className="mt-5 grid gap-4 md:grid-cols-2">
                 <label className="grid gap-1 text-xs">
                   {bi('Full name', 'الاسم الكامل')}
-                  <input {...form.register('fullName', { required: true })} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-settings-name" />
+                  <input
+                    {...form.register('fullName', {
+                      required: bi('Enter your full name.', 'أدخل اسمك الكامل.'),
+                      validate: (value) => (value.trim().length > 0 && value.trim().length <= 120) || bi('Name must be 1–120 characters.', 'يجب أن يتراوح الاسم بين حرف واحد و120 حرفاً.'),
+                    })}
+                    className="rounded-lg border border-input bg-background p-3 text-sm"
+                    data-testid="input-settings-name"
+                  />
                 </label>
                 <label className="grid gap-1 text-xs">
                   {bi('Phone', 'رقم الهاتف')}
@@ -341,6 +348,7 @@ export function SettingsPage() {
                 </div>
               </form>
             </Form>
+            <FormSubmissionError error={update.error} />
           </Card>
 
           <Card>
@@ -348,7 +356,7 @@ export function SettingsPage() {
               {bi('Consent & PDPL data rights', 'الموافقة وحقوق البيانات')}
             </p>
             <h2 className="mt-2 font-editorial text-3xl">{bi('Choose what you share.', 'تحكم في موافقاتك.')}</h2>
-            <Form {...form}>
+            <Form {...form} showValidationSummary={false}>
               <form onSubmit={submit} className="mt-5 grid gap-4">
                 <label className="flex items-start gap-3 rounded-xl bg-secondary/55 p-4 text-xs leading-5">
                   <input type="checkbox" {...form.register('consentGiven')} className="mt-1" data-testid="checkbox-settings-consent" />

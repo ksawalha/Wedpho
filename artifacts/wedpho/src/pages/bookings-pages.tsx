@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useParams } from 'wouter';
 import { useForm } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
-import { Form } from '@/components/ui/form';
+import { Form, FormSubmissionError } from '@/components/ui/form';
 import {
   ArrowDown,
   ArrowLeft,
@@ -437,6 +437,7 @@ export function BookingDetailPage() {
   });
 
   const [quote, setQuote] = useState('');
+  const [quoteError, setQuoteError] = useState<string | null>(null);
   const [conditions, setConditions] = useState('');
   const [cancelReason, setCancelReason] = useState<string>(PREDEFINED_CANCEL_REASONS[0]);
   const [withdrawReason, setWithdrawReason] = useState<string>('Withdrawn');
@@ -452,6 +453,7 @@ export function BookingDetailPage() {
   const [draftPhotoId, setDraftPhotoId] = useState('');
   const [draftSizeId, setDraftSizeId] = useState('');
   const [draftQty, setDraftQty] = useState('1');
+  const [printDraftError, setPrintDraftError] = useState<string | null>(null);
   const [printRows, setPrintRows] = useState<PrintDraftRow[]>([]);
   const [printSuccessId, setPrintSuccessId] = useState<number | null>(null);
 
@@ -620,10 +622,22 @@ export function BookingDetailPage() {
   };
 
   const addPrintRow = () => {
-    if (!draftPhotoId || !draftSizeId) return;
+    if (!draftPhotoId) {
+      setPrintDraftError(bi('Choose a photo before adding it.', 'اختر صورة قبل إضافتها.'));
+      return;
+    }
+    if (!draftSizeId) {
+      setPrintDraftError(bi('Choose a print size.', 'اختر حجم الطباعة.'));
+      return;
+    }
     const photoId = Number(draftPhotoId);
     const printSizeId = Number(draftSizeId);
-    const quantity = Math.max(1, Math.min(500, Number(draftQty) || 1));
+    const quantity = Number(draftQty);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 500) {
+      setPrintDraftError(bi('Quantity must be a whole number from 1 to 500.', 'يجب أن تكون الكمية عدداً صحيحاً من 1 إلى 500.'));
+      return;
+    }
+    setPrintDraftError(null);
     setPrintRows((prev) => {
       const existing = prev.find((r) => r.photoId === photoId && r.printSizeId === printSizeId);
       if (existing) {
@@ -806,9 +820,14 @@ export function BookingDetailPage() {
                   <input
                     type="number"
                     min="0.01"
+                    max="1000000"
                     step="0.01"
                     value={quote}
-                    onChange={(e) => setQuote(e.target.value)}
+                    onChange={(e) => {
+                      setQuote(e.target.value);
+                      setQuoteError(null);
+                      setActionError(null);
+                    }}
                     className="rounded-lg border border-input bg-background p-3 text-sm"
                     data-testid="input-quote-price"
                   />
@@ -817,7 +836,12 @@ export function BookingDetailPage() {
                   {bi('Conditions & coverage details', 'الشروط وتفاصيل التغطية')}
                   <textarea
                     value={conditions}
-                    onChange={(e) => setConditions(e.target.value)}
+                    maxLength={2000}
+                    onChange={(e) => {
+                      setConditions(e.target.value);
+                      setQuoteError(null);
+                      setActionError(null);
+                    }}
                     className="rounded-lg border border-input bg-background p-3 text-sm"
                     data-testid="input-quote-conditions"
                   />
@@ -825,14 +849,24 @@ export function BookingDetailPage() {
                 <div className="flex flex-wrap gap-2">
                   <Button
                     testId="button-send-quote"
-                    disabled={!quote || action.isPending}
-                    onClick={() =>
+                    disabled={action.isPending}
+                    onClick={() => {
+                      const price = Number(quote);
+                      if (!quote.trim() || !Number.isFinite(price) || price <= 0 || price > 1_000_000) {
+                        setQuoteError(bi('Enter a quote greater than 0 and no more than 1,000,000 JOD.', 'أدخل سعراً أكبر من 0 ولا يتجاوز 1,000,000 دينار أردني.'));
+                        return;
+                      }
+                      if (conditions.length > 2000) {
+                        setQuoteError(bi('Conditions must be no more than 2,000 characters.', 'يجب ألا يتجاوز نص الشروط 2000 حرف.'));
+                        return;
+                      }
+                      setQuoteError(null);
                       runAction({
                         action: 'quote',
-                        quotePriceJod: Number(quote),
+                        quotePriceJod: price,
                         quoteConditions: conditions,
-                      })
-                    }
+                      });
+                    }}
                   >
                     {bi('Send quote', 'إرسال عرض السعر')}
                   </Button>
@@ -844,6 +878,7 @@ export function BookingDetailPage() {
                     {bi('Decline request', 'رفض الطلب')}
                   </Button>
                 </div>
+                {quoteError && <p className="text-xs text-destructive" role="alert" data-testid="status-quote-validation">{quoteError}</p>}
               </div>
             )}
 
@@ -1198,7 +1233,10 @@ export function BookingDetailPage() {
                   <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_90px_auto]">
                     <select
                       value={draftPhotoId}
-                      onChange={(e) => setDraftPhotoId(e.target.value)}
+                      onChange={(e) => {
+                        setDraftPhotoId(e.target.value);
+                        setPrintDraftError(null);
+                      }}
                       className="rounded-lg border border-input bg-background p-3 text-xs"
                       data-testid="select-print-photo"
                     >
@@ -1211,7 +1249,10 @@ export function BookingDetailPage() {
                     </select>
                     <select
                       value={draftSizeId}
-                      onChange={(e) => setDraftSizeId(e.target.value)}
+                      onChange={(e) => {
+                        setDraftSizeId(e.target.value);
+                        setPrintDraftError(null);
+                      }}
                       className="rounded-lg border border-input bg-background p-3 text-xs"
                       data-testid="select-print-size"
                     >
@@ -1226,8 +1267,12 @@ export function BookingDetailPage() {
                       type="number"
                       min="1"
                       max="500"
+                      step="1"
                       value={draftQty}
-                      onChange={(e) => setDraftQty(e.target.value)}
+                      onChange={(e) => {
+                        setDraftQty(e.target.value);
+                        setPrintDraftError(null);
+                      }}
                       className="rounded-lg border border-input bg-background p-3 text-xs"
                       aria-label={bi('Quantity', 'الكمية')}
                       data-testid="input-print-quantity"
@@ -1235,12 +1280,12 @@ export function BookingDetailPage() {
                     <Button
                       variant="outline"
                       testId="button-add-print-row"
-                      disabled={!draftPhotoId || !draftSizeId}
                       onClick={addPrintRow}
                     >
                       <Plus size={14} /> {bi('Add', 'إضافة')}
                     </Button>
                   </div>
+                  {printDraftError && <p className="mt-2 text-xs text-destructive" role="alert" data-testid="status-print-row-error">{printDraftError}</p>}
 
                   {printRows.length > 0 && (
                     <div className="mt-4 space-y-2">
@@ -1295,11 +1340,7 @@ export function BookingDetailPage() {
                       </Link>
                     </p>
                   )}
-                  {printOrder.isError && (
-                    <p className="mt-2 text-xs text-destructive" data-testid="status-create-print-error">
-                      {bi('Could not create the print order.', 'تعذر إنشاء طلب الطباعة.')}
-                    </p>
-                  )}
+                  <FormSubmissionError error={printOrder.error} />
                 </div>
               )}
 
@@ -1311,6 +1352,7 @@ export function BookingDetailPage() {
                 </p>
               ) : (
                 <Form {...reviewForm}>
+                  <FormSubmissionError error={createReview.error} />
                   <form
                     className="mt-6 border-t border-border pt-5"
                     onSubmit={reviewForm.handleSubmit((v) =>
@@ -1342,7 +1384,10 @@ export function BookingDetailPage() {
                         <option value="1">1 — {bi('Poor', 'ضعيف')}</option>
                       </select>
                       <textarea
-                        {...reviewForm.register('comment', { required: true, minLength: 1, maxLength: 3000 })}
+                        {...reviewForm.register('comment', {
+                          required: bi('Write a review before submitting.', 'اكتب التقييم قبل الإرسال.'),
+                          validate: (value) => (value.trim().length > 0 && value.length <= 3000) || bi('Review must be 1–3000 characters.', 'يجب أن يتراوح التقييم بين حرف واحد و3000 حرف.'),
+                        })}
                         placeholder={bi('What should another couple know?', 'ما الذي تودان إخبار الأزواج الآخرين به؟')}
                         className="min-h-20 rounded-lg border border-input bg-background p-3 text-xs"
                         data-testid="input-review-comment"
@@ -1356,11 +1401,6 @@ export function BookingDetailPage() {
                     {createReview.isSuccess && (
                       <p className="mt-2 text-xs text-primary" data-testid="status-review-saved">
                         {bi('Thank you for sharing your verified review.', 'شكراً لمشاركة تقييمكما الموثق.')}
-                      </p>
-                    )}
-                    {createReview.isError && (
-                      <p className="mt-2 text-xs text-destructive" data-testid="status-review-error">
-                        {bi('A review could not be submitted for this booking.', 'تعذر إرسال التقييم لهذا الحجز.')}
                       </p>
                     )}
                   </form>

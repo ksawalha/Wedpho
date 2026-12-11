@@ -20,6 +20,7 @@ import {
   getListAuditLogQueryKey,
 } from '@workspace/api-client-react';
 import { useI18n } from '@/lib/i18n';
+import { FormSubmissionError } from '@/components/ui/form';
 import {
   Button,
   Card,
@@ -53,10 +54,13 @@ export function AdminPage() {
   const qc = useQueryClient();
 
   const [rejectReasons, setRejectReasons] = useState<Record<number, string>>({});
+  const [rejectReasonErrors, setRejectReasonErrors] = useState<Record<number, string>>({});
   const [blockTarget, setBlockTarget] = useState<{ id: number; name: string } | null>(null);
   const [blockReason, setBlockReason] = useState('');
+  const [blockReasonError, setBlockReasonError] = useState<string | null>(null);
   const [incidentSummary, setIncidentSummary] = useState('');
   const [recommendedAction, setRecommendedAction] = useState('');
+  const [breachFormError, setBreachFormError] = useState<string | null>(null);
   const [breachConfirmOpen, setBreachConfirmOpen] = useState(false);
   const [breachMessage, setBreachMessage] = useState<string | null>(null);
 
@@ -201,7 +205,13 @@ export function AdminPage() {
                       <input
                         aria-label={bi('Reason for rejection', 'سبب الرفض')}
                         value={rejectReasons[p.id] || ''}
-                        onChange={(e) => setRejectReasons((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                        maxLength={1000}
+                        aria-invalid={!!rejectReasonErrors[p.id]}
+                        onChange={(e) => {
+                          setRejectReasons((prev) => ({ ...prev, [p.id]: e.target.value }));
+                          setRejectReasonErrors((prev) => ({ ...prev, [p.id]: '' }));
+                          decide.reset();
+                        }}
                         placeholder={bi('Reason for rejection', 'سبب الرفض')}
                         className="min-w-32 flex-1 rounded-full border border-input bg-background px-3 text-[11px]"
                         data-testid={`input-rejection-reason-${p.id}`}
@@ -209,22 +219,34 @@ export function AdminPage() {
                       <Button
                         variant="outline"
                         testId={`button-reject-photographer-${p.id}`}
-                        disabled={decide.isPending || !(rejectReasons[p.id] || '').trim()}
-                        onClick={() =>
+                        disabled={decide.isPending}
+                        onClick={() => {
+                          const reason = (rejectReasons[p.id] || '').trim();
+                          if (!reason) {
+                            setRejectReasonErrors((prev) => ({ ...prev, [p.id]: bi('Enter a reason before rejecting.', 'أدخل سبباً قبل الرفض.') }));
+                            return;
+                          }
+                          if (reason.length > 1000) {
+                            setRejectReasonErrors((prev) => ({ ...prev, [p.id]: bi('Reason must be no more than 1,000 characters.', 'يجب ألا يتجاوز السبب 1000 حرف.') }));
+                            return;
+                          }
+                          setRejectReasonErrors((prev) => ({ ...prev, [p.id]: '' }));
                           decide.mutate(
-                            { photographerId: p.id, data: { decision: 'reject', reason: rejectReasons[p.id] || null } },
+                            { photographerId: p.id, data: { decision: 'reject', reason } },
                             { onSuccess: reload },
-                          )
-                        }
+                          );
+                        }}
                       >
                         {bi('Reject', 'رفض')}
                       </Button>
+                      {rejectReasonErrors[p.id] && <p className="basis-full text-xs text-destructive" role="alert">{rejectReasonErrors[p.id]}</p>}
                     </div>
                   )}
                 </div>
               ))}
             </div>
           )}
+          <FormSubmissionError error={decide.error} />
         </Card>
 
         {/* Reported Reviews Moderation (3.4 Req.5, 3.6 Req.6) */}
@@ -384,14 +406,22 @@ export function AdminPage() {
         <div className="mt-4 grid gap-3 md:grid-cols-2">
           <input
             value={incidentSummary}
-            onChange={(e) => setIncidentSummary(e.target.value)}
+            onChange={(e) => {
+              setIncidentSummary(e.target.value);
+              setBreachFormError(null);
+              notifyBreach.reset();
+            }}
             placeholder={bi('Incident summary (e.g., unauthorized access attempt detected)', 'ملخص الحادث الأمني')}
             className="rounded-lg border border-input bg-background p-3 text-xs"
             data-testid="input-breach-summary"
           />
           <input
             value={recommendedAction}
-            onChange={(e) => setRecommendedAction(e.target.value)}
+            onChange={(e) => {
+              setRecommendedAction(e.target.value);
+              setBreachFormError(null);
+              notifyBreach.reset();
+            }}
             placeholder={bi('Recommended action (e.g., reset password immediately)', 'الإجراء الموصى به للمستخدمين')}
             className="rounded-lg border border-input bg-background p-3 text-xs"
             data-testid="input-breach-action"
@@ -401,11 +431,18 @@ export function AdminPage() {
           <Button
             variant="outline"
             testId="button-open-breach-notify"
-            disabled={!incidentSummary.trim() || !recommendedAction.trim()}
-            onClick={() => setBreachConfirmOpen(true)}
+            onClick={() => {
+              if (!incidentSummary.trim() || !recommendedAction.trim()) {
+                setBreachFormError(bi('Enter both an incident summary and a recommended action.', 'أدخل ملخص الحادث والإجراء الموصى به.'));
+                return;
+              }
+              setBreachFormError(null);
+              setBreachConfirmOpen(true);
+            }}
           >
             {bi('Queue 24-hour breach notification', 'إرسال إخطار الحادث الأمني')}
           </Button>
+          {breachFormError && <p className="mt-2 text-xs text-destructive" role="alert">{breachFormError}</p>}
           {breachMessage && (
             <span className="text-xs text-primary" data-testid="status-breach-notified">
               {breachMessage}
@@ -474,14 +511,27 @@ export function AdminPage() {
         confirmLabel={bi('Confirm block', 'تأكيد الحظر')}
         danger
         busy={block.isPending}
-        onCancel={() => setBlockTarget(null)}
+        onCancel={() => {
+          setBlockTarget(null);
+          setBlockReasonError(null);
+        }}
         onConfirm={() => {
-          if (!blockTarget || !blockReason.trim()) return;
+          if (!blockTarget) return;
+          if (!blockReason.trim()) {
+            setBlockReasonError(bi('Enter a reason before blocking this user.', 'أدخل سبباً قبل حظر هذا المستخدم.'));
+            return;
+          }
+          if (blockReason.trim().length > 1000) {
+            setBlockReasonError(bi('Reason must be no more than 1,000 characters.', 'يجب ألا يتجاوز السبب 1000 حرف.'));
+            return;
+          }
           block.mutate(
             { userId: blockTarget.id, data: { reason: blockReason.trim(), confirm: true } },
             {
               onSuccess: () => {
                 setBlockTarget(null);
+                setBlockReason('');
+                setBlockReasonError(null);
                 reload();
               },
             },
@@ -490,11 +540,19 @@ export function AdminPage() {
       >
         <input
           value={blockReason}
-          onChange={(e) => setBlockReason(e.target.value)}
+          maxLength={1000}
+          aria-invalid={!!blockReasonError}
+          onChange={(e) => {
+            setBlockReason(e.target.value);
+            setBlockReasonError(null);
+            block.reset();
+          }}
           placeholder={bi('Enter reason for blocking…', 'أدخل سبب الحظر…')}
           className="w-full rounded-lg border border-input bg-background p-3 text-xs"
           data-testid="input-block-reason"
         />
+        {blockReasonError && <p className="mt-2 text-xs text-destructive" role="alert">{blockReasonError}</p>}
+        <FormSubmissionError error={block.error} />
       </ConfirmDialog>
 
       {/* PDPL Breach Notify Confirmation */}
@@ -523,7 +581,9 @@ export function AdminPage() {
             },
           );
         }}
-      />
+      >
+        <FormSubmissionError error={notifyBreach.error} />
+      </ConfirmDialog>
     </div>
   );
 }
