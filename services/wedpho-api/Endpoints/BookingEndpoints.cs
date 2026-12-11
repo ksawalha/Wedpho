@@ -152,6 +152,15 @@ public static class BookingEndpoints
             {
                 return Results.BadRequest(new ApiError("Select an active package offered by this photographer.", "invalid_package"));
             }
+
+            if (package.PriceType == "Hourly" && input.EstimatedHours is < 1 or > 24)
+            {
+                return Results.BadRequest(new ApiError("Enter between 1 and 24 hours for an hourly package.", "invalid_booking_hours"));
+            }
+            if (package.PriceType == "Fixed" && input.EstimatedHours != 0)
+            {
+                return Results.BadRequest(new ApiError("Fixed-price packages must not include an hours count.", "invalid_booking_hours"));
+            }
         }
 
         var eventDate = input.EventDate.ToDateTime(TimeOnly.MinValue);
@@ -176,7 +185,7 @@ public static class BookingEndpoints
                 ? services.Where(value => !string.IsNullOrWhiteSpace(value))
                     .Select(value => value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
                 : [],
-            EstimatedHours = input.RequestType == "Custom" ? input.EstimatedHours : 0,
+            EstimatedHours = input.EstimatedHours,
             Notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim(),
             RequestTime = DateTime.UtcNow,
             ReminderSent = false,

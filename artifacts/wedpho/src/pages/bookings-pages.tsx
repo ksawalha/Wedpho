@@ -739,6 +739,12 @@ export function BookingDetailPage() {
                     <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{bi('Preset package', 'الباقة المختارة')}</p>
                     <p className="mt-1 text-sm font-semibold">{b.packageName || bi('Package', 'باقة')}</p>
                   </div>
+                  {b.estimatedHours > 0 && (
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{bi('Coverage hours', 'ساعات التغطية')}</p>
+                      <p className="mt-1 text-sm font-semibold">{b.estimatedHours} {bi('hours', 'ساعات')}</p>
+                    </div>
+                  )}
                   <div className="sm:col-span-2">
                     <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{bi('Locations', 'المواقع')}</p>
                     <p className="mt-1 text-sm">{b.locations.join(' · ')}</p>

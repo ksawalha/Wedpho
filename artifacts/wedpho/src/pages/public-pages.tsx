@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'wouter';
 import { useForm } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
@@ -439,6 +439,14 @@ export function PhotographerPage() {
   const create = useCreateBooking();
   const qc = useQueryClient();
   const p = profile.data;
+  const selectedPackageData = p?.packages?.find(
+    (pkg) => pkg.id === (selectedPackage ?? p.packages?.[0]?.id),
+  );
+  const isHourlyPackage = requestType === 'Package' && selectedPackageData?.priceType === 'Hourly';
+  const showHoursField = requestType === 'Custom' || isHourlyPackage;
+  useEffect(() => {
+    if (!showHoursField) form.clearErrors('hours');
+  }, [showHoursField, form.clearErrors]);
 
   const albums = useMemo(() => {
     const photos = p?.portfolioPhotos ?? [];
@@ -471,6 +479,8 @@ export function PhotographerPage() {
   const onSubmit = form.handleSubmit((values) => {
     const chosenPackageId = requestType === 'Package' ? selectedPackage ?? p?.packages?.[0]?.id ?? null : null;
     const isPackage = Boolean(chosenPackageId);
+    const chosenPackage = p?.packages?.find((pkg) => pkg.id === chosenPackageId);
+    const packageIsHourly = isPackage && chosenPackage?.priceType === 'Hourly';
     create.mutate(
       {
         data: {
@@ -484,7 +494,7 @@ export function PhotographerPage() {
             .filter(Boolean),
           receptionIncluded: isPackage ? false : receptionIncluded,
           services: isPackage ? [] : selectedServices.length > 0 ? selectedServices : ['Photography'],
-          estimatedHours: isPackage ? 0 : Number(values.hours),
+          estimatedHours: isPackage ? (packageIsHourly ? Number(values.hours) : 0) : Number(values.hours),
           notes: values.notes || null,
         },
       },
@@ -876,27 +886,30 @@ export function PhotographerPage() {
                     />
                   </label>
 
+                  {showHoursField && (
+                    <label className={`grid gap-1.5 text-xs ${requestType === 'Package' ? 'sm:col-span-2' : ''}`}>
+                      {t('estimatedHoursLabel')}
+                      <input
+                        type="number"
+                        min="1"
+                        max="24"
+                        step="1"
+                        {...form.register('hours', {
+                          valueAsNumber: true,
+                          required: bi('Enter the number of hours.', 'أدخل عدد الساعات.'),
+                          validate: (value) => {
+                            const hours = Number(value);
+                            return (Number.isInteger(hours) && hours >= 1 && hours <= 24) || bi('Enter a whole number from 1 to 24.', 'أدخل عدداً صحيحاً من 1 إلى 24.');
+                          },
+                        })}
+                        className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
+                        data-testid="input-booking-hours"
+                      />
+                    </label>
+                  )}
+
                   {requestType === 'Custom' && (
                     <>
-                      <label className="grid gap-1.5 text-xs">
-                        {t('estimatedHoursLabel')}
-                        <input
-                          type="number"
-                          min="1"
-                          max="24"
-                          {...form.register('hours', {
-                            valueAsNumber: true,
-                            required: bi('Enter the number of hours.', 'أدخل عدد الساعات.'),
-                            validate: (value) => {
-                              const hours = Number(value);
-                              return (Number.isInteger(hours) && hours >= 1 && hours <= 24) || bi('Enter a whole number from 1 to 24.', 'أدخل عدداً صحيحاً من 1 إلى 24.');
-                            },
-                          })}
-                          className="rounded-lg border border-input bg-background px-3 py-3 text-sm"
-                          data-testid="input-booking-hours"
-                        />
-                      </label>
-
                       <div className="sm:col-span-2">
                         <p className="mb-2 text-xs">{t('eventScopeLabel')}</p>
                         <div className="grid gap-2 sm:grid-cols-2">
