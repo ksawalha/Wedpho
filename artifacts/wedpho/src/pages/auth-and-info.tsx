@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useForm } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
 import { Form } from '@/components/ui/form';
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check, Mail, Pencil, RotateCw } from 'lucide-react';
 import {
   useRegisterAccount,
   useLoginAccount,
@@ -271,11 +271,20 @@ export function VerifyPage() {
   const { bi } = useI18n();
   const verificationParams = new URLSearchParams(window.location.search);
   const emailFromUrl = verificationParams.get('email') || '';
+  const [, setLocation] = useLocation();
+  const [isEmailEditing, setIsEmailEditing] = useState(!emailFromUrl);
   const form = useForm({
     defaultValues: { email: emailFromUrl, code: '' },
   });
   const verify = useVerifyAccountEmail();
   const resend = useResendVerificationEmail();
+  const currentEmail = form.watch('email');
+
+  useEffect(() => {
+    if (!verify.isSuccess) return;
+    const redirectTimer = window.setTimeout(() => setLocation('/sign-in'), 1200);
+    return () => window.clearTimeout(redirectTimer);
+  }, [setLocation, verify.isSuccess]);
 
   return (
     <div className="mx-auto max-w-xl px-5 py-16">
@@ -289,15 +298,63 @@ export function VerifyPage() {
           sub={bi('Enter the six-digit code sent to your email, or request a new code.', 'أدخل الرمز المكون من ستة أرقام المرسل إلى بريدك الإلكتروني، أو اطلب رمزاً جديداً.')}
         />
         <Form {...form}>
-          <form noValidate onSubmit={form.handleSubmit((v) => verify.mutate({ data: { email: v.email.trim(), code: v.code } }))} className="grid gap-4">
-            {emailFromUrl ? (
-              <input type="hidden" {...form.register('email')} />
-            ) : (
-              <label className="grid gap-1 text-xs">
-                {bi('Email', 'البريد الإلكتروني')}
-                <input type="email" autoComplete="email" {...form.register('email', { required: true })} className="rounded-lg border border-input bg-background p-3 text-sm" data-testid="input-verification-email" />
-              </label>
-            )}
+          <form noValidate onSubmit={form.handleSubmit((v) => verify.mutate({ data: { email: v.email.trim(), code: v.code } }))} className="grid gap-5">
+            <div className="rounded-2xl border border-border bg-secondary/35 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
+                    <Mail size={18} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                      {bi('Verification email', 'بريد التحقق')}
+                    </p>
+                    {!isEmailEditing && (
+                      <p className="mt-1 truncate text-sm font-medium text-foreground">{currentEmail}</p>
+                    )}
+                  </div>
+                </div>
+                {isEmailEditing ? (
+                  emailFromUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        form.setValue('email', emailFromUrl);
+                        setIsEmailEditing(false);
+                      }}
+                      className="shrink-0 rounded-full px-3 py-2 text-xs font-semibold text-muted-foreground transition hover:bg-background hover:text-foreground"
+                      data-testid="button-cancel-email-change"
+                    >
+                      {bi('Cancel', 'إلغاء')}
+                    </button>
+                  )
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsEmailEditing(true)}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold text-primary transition hover:bg-background"
+                    data-testid="button-change-verification-email"
+                  >
+                    <Pencil size={13} aria-hidden="true" />
+                    {bi('Change', 'تغيير')}
+                  </button>
+                )}
+              </div>
+              {isEmailEditing ? (
+                <label className="mt-3 grid gap-1.5 text-xs">
+                  {bi('Email address', 'البريد الإلكتروني')}
+                  <input
+                    type="email"
+                    autoComplete="email"
+                    {...form.register('email', { required: true })}
+                    className="rounded-xl border border-input bg-background px-3 py-2.5 text-sm"
+                    data-testid="input-verification-email"
+                  />
+                </label>
+              ) : (
+                <input type="hidden" {...form.register('email')} />
+              )}
+            </div>
             <label className="grid gap-1 text-xs">
               {bi('Six-digit verification code', 'رمز التحقق المكون من ستة أرقام')}
               <input
@@ -320,26 +377,37 @@ export function VerifyPage() {
           </form>
         </Form>
 
-        {(verify.data || resend.data) && (
-          <p className="mt-4 rounded-lg bg-primary/10 p-3 text-sm text-primary" data-testid="status-verification-success">
-            {verify.data?.message || resend.data?.message}{' '}
-            {verify.data && <Link href="/sign-in" className="underline">{bi('Sign in', 'تسجيل الدخول')}</Link>}
+        {verify.data && (
+          <p className="mt-4 rounded-lg bg-primary/10 p-3 text-sm text-primary" role="status" data-testid="status-verification-success">
+            {bi('Email verified. Taking you to sign in…', 'تم تأكيد البريد الإلكتروني. جارٍ الانتقال إلى تسجيل الدخول…')}
           </p>
         )}
-        {(verify.isError || resend.isError) && (
+        {verify.isError && (
           <div className="mt-4">
             <ErrorState message={bi('That six-digit code is invalid or expired. Request a fresh code and try again.', 'الرمز المكون من ستة أرقام غير صحيح أو منتهي الصلاحية. اطلب رمزاً جديداً وحاول مرة أخرى.')} />
           </div>
         )}
 
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit((v) => resend.mutate({ data: { email: v.email } }))} className="mt-6 flex gap-2">
-            <input type="email" placeholder={bi('Email address', 'البريد الإلكتروني')} {...form.register('email')} className="min-w-0 flex-1 rounded-full border border-input bg-background px-4 text-sm" data-testid="input-resend-email" />
-            <Button type="submit" variant="outline" testId="button-resend-verification" disabled={resend.isPending}>
-              {bi('Resend code', 'إعادة إرسال الرمز')}
+        <div className="mt-6 border-t border-border pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium">{bi('Didn’t receive the code?', 'لم يصلك الرمز؟')}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{bi('We can send a fresh six-digit code.', 'يمكننا إرسال رمز جديد مكون من ستة أرقام.')}</p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              testId="button-resend-verification"
+              disabled={resend.isPending || !currentEmail?.trim()}
+              onClick={() => resend.mutate({ data: { email: currentEmail.trim() } })}
+            >
+              <RotateCw size={15} className={resend.isPending ? 'animate-spin' : ''} aria-hidden="true" />
+              {resend.isPending ? bi('Sending…', 'جاري الإرسال…') : bi('Resend code', 'إعادة إرسال الرمز')}
             </Button>
-          </form>
-        </Form>
+          </div>
+          {resend.data && <p className="mt-3 text-xs text-primary" role="status">{resend.data.message}</p>}
+          {resend.isError && <div className="mt-3"><ErrorState message={bi('Could not resend the code. Check the email address and try again.', 'تعذر إعادة إرسال الرمز. تحقق من البريد الإلكتروني وحاول مرة أخرى.')} /></div>}
+        </div>
       </Card>
     </div>
   );
